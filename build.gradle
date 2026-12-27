@@ -83,11 +83,15 @@ tasks.register('uiFrontendBuild', Exec) {
     outputs.dir layout.projectDirectory.dir('ui/build/dist')
 }
 
-tasks.register('processUiResources', Copy) {
+tasks.register('processUiResources', Sync) {
     from layout.projectDirectory.dir('ui/build/dist')
-    into layout.buildDirectory.dir('resources/main/ui')
+    into layout.buildDirectory.dir('resources/main/console')
     dependsOn tasks.named('uiFrontendBuild')
     mustRunAfter tasks.named('processResources')
+    doFirst {
+        // 清理旧版可能残留的 ui/ 目录，确保 IIFE 产物仅由标准 console/ 目录提供
+        delete layout.buildDirectory.dir('resources/main/ui')
+    }
 }
 
 tasks.named('classes') {
