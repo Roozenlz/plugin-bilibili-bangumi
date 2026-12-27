@@ -63,7 +63,7 @@ tasks.register('uiPnpmInstall', Exec) {
     group = 'build'
     description = 'Installs Console UI dependencies with pnpm.'
     workingDir layout.projectDirectory.dir('ui').asFile
-    commandLine pnpmCommandPrefix + ['install', '--config.dangerouslyAllowAllBuilds=true']
+    commandLine pnpmCommandPrefix + ['install']
     inputs.files(layout.projectDirectory.file('ui/package.json'), layout.projectDirectory.file('ui/pnpm-lock.yaml'), layout.projectDirectory.file('ui/pnpm-workspace.yaml'))
     outputs.dir layout.projectDirectory.dir('ui/node_modules')
 }
