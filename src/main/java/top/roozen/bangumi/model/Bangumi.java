@@ -8,11 +8,6 @@ import lombok.EqualsAndHashCode;
 import run.halo.app.extension.AbstractExtension;
 import run.halo.app.extension.GVK;
 
-/**
- * @author <a href="https://roozen.top">Roozen</a>
- * @version 1.0
- * @since 2023/7/30
- */
 @Data
 @EqualsAndHashCode(callSuper = true)
 @GVK(group = "bangumi.roozen.top", version = "v1alpha1",
@@ -23,45 +18,26 @@ public class Bangumi extends AbstractExtension {
 
     @Data
     public static class BangumiSpec {
-        // title: bangumi?.title,
-        // type: bangumi?.season_type_name,
-        // area: bangumi?.areas?.[0]?.name,
-        // cover,
-        // totalCount: total(bangumi?.total_count, typeNum),
-        // id: bangumi?.media_id,
-        // follow: count(bangumi?.stat?.follow),
-        // view: count(bangumi?.stat?.view),
-        // danmaku: count(bangumi?.stat?.danmaku),
-        // coin: count(bangumi.stat.coin),
-        // score: bangumi?.rating?.score ?? '-',
-        // des: bangumi?.evaluate
-        // @Schema(requiredMode = REQUIRED)
         private String title;
-        // @Schema(requiredMode = REQUIRED)
         private String type;
-        // @Schema(requiredMode = REQUIRED)
         private String area;
-        // @Schema(requiredMode = REQUIRED)
         private String cover;
-        // @Schema(requiredMode = REQUIRED)
         private String totalCount;
-        // @Schema(requiredMode = REQUIRED)
         private String id;
-        // @Schema(requiredMode = REQUIRED)
         private String follow;
-        // @Schema(requiredMode = REQUIRED)
         private String view;
-        // @Schema(requiredMode = REQUIRED)
         private String danmaku;
-        // @Schema(requiredMode = REQUIRED)
         private String coin;
-        // @Schema(requiredMode = REQUIRED)
         private String score;
-        // @Schema(requiredMode = REQUIRED)
         private String des;
         private String url;
-
-
+        /** 观看状态：1.想看 2.在看 3.已看（用于主题侧精确筛选）。 */
+        private Integer status;
+        /** 类型编号：1.追番 2.追剧。 */
+        private Integer typeNum;
+        /** 用户在后台填写的个人评分（本地持久化，同步不覆盖）。 */
+        private String myScore;
+        /** 用户在后台填写的个人短评（本地持久化，同步不覆盖）。 */
+        private String myRemark;
     }
-
 }

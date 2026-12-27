@@ -15,5 +15,7 @@ jobs:
     with:
       java-version: "21"
       node-version: "24"
-      skip-node-setup: true
+      pnpm-version: "10"
+      ui-path: "ui"
+      skip-node-setup: false
       app-id: app-OTFPN

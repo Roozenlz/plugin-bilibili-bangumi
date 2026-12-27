@@ -1,50 +1,72 @@
 package top.roozen.bangumi.client;
 
+import io.netty.channel.ChannelOption;
+import java.time.Duration;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
+import reactor.netty.http.client.HttpClient;
 import top.roozen.bangumi.model.BilibiliApiResponse;
 import top.roozen.bangumi.request.BilibiliBangumiRequest;
 
-/**
- * B站番剧客户端实现类
- * 用于调用B站API获取用户关注的番剧列表信息
- *
- * @author <a href="https://roozen.top">Roozen</a>
- * @version 1.0
- * @since 2023/7/30
- */
 @Component
 public class BilibiliBangumiClient implements IBilibiliBangumiClient {
 
-    private final WebClient webClient = WebClient.builder().build();
+    private static final String DEFAULT_BASE_URL = "https://api.bilibili.com";
+    private static final String USER_AGENT =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    private static final int MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 
-    /**
-     * B站番剧API地址模板
-     * 包含类型编号、关注状态、用户ID、每页数量、页码等参数占位符
-     */
-    private static final String BILI_API_URL =
-        "https://api.bilibili.com/x/space/bangumi/follow/list?type={typeNum}&follow_status={status}&vmid={vmid}&ps={ps}&pn={pn}";
+    private final WebClient webClient;
+    private final Duration requestTimeout;
 
-    /**
-     * 分页获取B站番剧数据
-     * 根据请求参数调用B站API获取指定用户的番剧关注列表，并按分页返回
-     *
-     * @param request 包含查询条件的番剧请求对象，包括类型编号、关注状态、用户ID、每页数量、页码等参数
-     * @return Mono响应对象，包含番剧数据的data节点
-     */
+    public BilibiliBangumiClient() {
+        this(DEFAULT_BASE_URL, Duration.ofSeconds(12));
+    }
+
+    public BilibiliBangumiClient(String baseUrl, Duration requestTimeout) {
+        this.requestTimeout = requestTimeout;
+        HttpClient httpClient = HttpClient.create()
+            .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 5000)
+            .responseTimeout(Duration.ofSeconds(8))
+            .headers(h -> {
+                h.set(HttpHeaders.USER_AGENT, USER_AGENT);
+                h.set(HttpHeaders.REFERER, "https://www.bilibili.com/");
+            });
+        this.webClient = WebClient.builder()
+            .baseUrl(baseUrl)
+            .clientConnector(new ReactorClientHttpConnector(httpClient))
+            .codecs(c -> c.defaultCodecs().maxInMemorySize(MAX_RESPONSE_BYTES))
+            .build();
+    }
+
+    private static final String BILI_API_PATH =
+        "/x/space/bangumi/follow/list?type={typeNum}&follow_status={status}&vmid={vmid}&ps={ps}&pn={pn}";
+
     @Override
     public Mono<BilibiliApiResponse.DataNode> listBiliBangumiByPage(BilibiliBangumiRequest request) {
         return webClient.get()
-            .uri(BILI_API_URL,
+            .uri(BILI_API_PATH,
                 request.getTypeNum(),
                 request.getStatus(),
                 request.getVmid(),
                 request.getPs(),
                 request.getPn())
             .retrieve()
+            .onStatus(HttpStatusCode::isError, resp ->
+                Mono.error(new BilibiliApiException("Bilibili HTTP status " + resp.statusCode().value())))
             .bodyToMono(BilibiliApiResponse.class)
-            .flatMap(response -> Mono.justOrEmpty(response.getData()))
-            .defaultIfEmpty(new BilibiliApiResponse.DataNode());
+            .flatMap(resp -> {
+                if (resp == null || resp.getCode() != 0 || resp.getData() == null) {
+                    int code = resp == null ? -999 : resp.getCode();
+                    String msg = resp == null ? "empty response" : resp.getMessage();
+                    return Mono.error(new BilibiliApiException("Bilibili API code=" + code + ", message=" + msg));
+                }
+                return Mono.just(resp.getData());
+            })
+            .timeout(requestTimeout);
     }
 }

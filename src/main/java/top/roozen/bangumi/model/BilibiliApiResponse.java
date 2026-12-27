@@ -5,13 +5,6 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import lombok.Data;
 
-/**
- * B站API响应包装类
- *
- * @author <a href="https://github.com/AR-26710">AR-26710</a>
- * @version 1.0
- * @since 2026/03/10
- */
 @Data
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class BilibiliApiResponse {
@@ -39,6 +32,8 @@ public class BilibiliApiResponse {
         private String mediaId;
         @JsonProperty("total_count")
         private int totalCount;
+        @JsonProperty("follow_status")
+        private Integer followStatus;
         private String evaluate;
         private List<Area> areas;
         private Stat stat;

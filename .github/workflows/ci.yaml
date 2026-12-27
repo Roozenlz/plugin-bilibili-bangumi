@@ -13,4 +13,7 @@ jobs:
     uses: halo-sigs/reusable-workflows/.github/workflows/plugin-ci.yaml@v4
     with:
       java-version: 21
-      skip-node-setup: true
+      node-version: "24"
+      pnpm-version: "10"
+      ui-path: "ui"
+      skip-node-setup: false

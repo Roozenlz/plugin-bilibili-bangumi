@@ -24,8 +24,40 @@ spec:
           label: 关闭封面缩略图
           name: enable_cover_thumbnail
           id: enable_cover_thumbnail
-          key: enable_cover_thumbnail 
+          key: enable_cover_thumbnail
           value: false
           help: 关闭后将使用原图显示封面
           on-value: true
           off-value: false
+        - $formkit: checkbox
+          label: 启用本地缓存自动同步
+          name: sync_enabled
+          id: sync_enabled
+          key: sync_enabled
+          value: true
+          on-value: true
+          off-value: false
+          help: 开启后由后台按下方周期自动同步 B 站追番/追剧；关闭后仅保留手动同步。前台 Finder 与页面始终只读本地 SQLite 缓存。
+        - $formkit: number
+          label: 自动同步间隔数值
+          name: sync_interval_value
+          id: sync_interval_value
+          key: sync_interval_value
+          value: 30
+          min: 1
+          max: 43200
+          help: 与下方「时间单位」组合使用。按分钟计时最小 5 分钟；所有单位换算后总时长范围为 5 分钟 ~ 30 天（超出自动收敛到边界值）。
+        - $formkit: select
+          label: 自动同步时间单位
+          name: sync_interval_unit
+          id: sync_interval_unit
+          key: sync_interval_unit
+          value: "minute"
+          options:
+            - label: 分钟
+              value: minute
+            - label: 小时
+              value: hour
+            - label: 天
+              value: day
+          help: 支持按分钟、小时或天设置自动同步周期（例如数值填 2、单位选「小时」即每 2 小时同步一次）。

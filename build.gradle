@@ -19,6 +19,11 @@ dependencies {
     implementation platform('run.halo.tools.platform:plugin:2.23.0')
     compileOnly 'run.halo.app:api'
 
+    // 本地 SQLite 缓存存储（与插件主题集成 Finder 只读本地库）
+    implementation('org.xerial:sqlite-jdbc:3.53.2.0') {
+        exclude group: 'org.slf4j', module: 'slf4j-api'
+    }
+
     testImplementation 'run.halo.app:api'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -26,6 +31,72 @@ dependencies {
 
 test {
     useJUnitPlatform()
+}
+
+processResources {
+    filesMatching('plugin.yaml') {
+        expand(version: project.version.toString())
+    }
+}
+
+// 目录开发模式（fixed-plugin-path）下 Halo 从 classes/resources 目录扫描 META-INF/plugin-components.idx，
+// 而官方任务默认只把索引打进 JAR。这里生成后同步到 build/resources/main，并保证在 processResources 之后执行。
+def syncPluginComponentsIdxForDev = tasks.register('syncPluginComponentsIdxForDev', Copy) {
+    dependsOn tasks.named('generatePluginComponentsIdx')
+    mustRunAfter tasks.named('processResources')
+    from layout.buildDirectory.file('tmp/META-INF/plugin-components.idx')
+    into layout.buildDirectory.dir('resources/main/META-INF')
+}
+tasks.named('generatePluginComponentsIdx') {
+    dependsOn tasks.named('compileJava')
+}
+tasks.named('classes') {
+    dependsOn syncPluginComponentsIdxForDev
+    dependsOn tasks.named('copyDevRuntimeLibs')
+}
+
+// 开发目录加载专用的第三方依赖目录（只放外部依赖 JAR，不放项目自身 fat JAR，避免覆盖增量 classes）
+// Windows 下 Java ProcessBuilder 不会自动解析 .cmd 脚本，通过 cmd.exe /c 调用 PATH 中的 pnpm
+def pnpmCommandPrefix = org.gradle.internal.os.OperatingSystem.current().isWindows() ? ['cmd.exe', '/c', 'pnpm'] : ['pnpm']
+
+tasks.register('uiPnpmInstall', Exec) {
+    group = 'build'
+    description = 'Installs Console UI dependencies with pnpm.'
+    workingDir layout.projectDirectory.dir('ui').asFile
+    commandLine pnpmCommandPrefix + ['install', '--config.dangerouslyAllowAllBuilds=true']
+    inputs.files(layout.projectDirectory.file('ui/package.json'), layout.projectDirectory.file('ui/pnpm-lock.yaml'), layout.projectDirectory.file('ui/pnpm-workspace.yaml'))
+    outputs.dir layout.projectDirectory.dir('ui/node_modules')
+}
+
+tasks.register('uiFrontendBuild', Exec) {
+    group = 'build'
+    description = 'Builds the Console UI bundle with Vite.'
+    workingDir layout.projectDirectory.dir('ui').asFile
+    dependsOn tasks.named('uiPnpmInstall')
+    commandLine pnpmCommandPrefix + ['run', 'build']
+    inputs.dir layout.projectDirectory.dir('ui/src')
+    inputs.files(
+        layout.projectDirectory.file('ui/package.json'),
+        layout.projectDirectory.file('ui/vite.config.ts'),
+        layout.projectDirectory.file('ui/tsconfig.json')
+    )
+    outputs.dir layout.projectDirectory.dir('ui/build/dist')
+}
+
+tasks.register('processUiResources', Copy) {
+    from layout.projectDirectory.dir('ui/build/dist')
+    into layout.buildDirectory.dir('resources/main/ui')
+    dependsOn tasks.named('uiFrontendBuild')
+    mustRunAfter tasks.named('processResources')
+}
+
+tasks.named('classes') {
+    dependsOn tasks.named('processUiResources')
+}
+
+tasks.register('copyDevRuntimeLibs', Copy) {
+    from({ configurations.runtimeClasspath.filter { it.isFile() && it.name.endsWith('.jar') } })
+    into layout.buildDirectory.dir('dev-libs')
 }
 
 java {
@@ -40,23 +111,22 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 halo {
-    version = '2.23'
+    version = '2.28'
     superAdminUsername = 'admin'
-    superAdminPassword = 'admin'
-    externalUrl = 'http://localhost:8091'
+    // 可通过环境变量 HALO_DEV_PASSWORD 或 -PhaloPassword 传入本地管理员密码，避免把密码硬编码进仓库
+    superAdminPassword = System.getenv('HALO_DEV_PASSWORD') ?: (findProperty('haloPassword') ?: 'admin')
+    externalUrl = 'http://localhost:8090'
     docker {
-        // windows 需要改为 npipe:////./pipe/docker_engine
-        // linux、macos 需要改为 unix:///var/run/docker.sock
-        url = 'unix:///Users/roozen/.orbstack/run/docker.sock'
-        apiVersion = '1.51'
+        // 本机 docker-compose 开发环境：Windows 使用 Docker Desktop npipe
+        url = org.gradle.internal.os.OperatingSystem.current().isWindows() ? 'npipe:////./pipe/docker_engine' : 'unix:///var/run/docker.sock'
+        apiVersion = '1.42'
     }
-    port = 8091
+    port = 8090
 
-    // 开启 debug 断点模式
+    // 调试端口与 docker-compose 中映射的 127.0.0.1:5005 对应
     debug = true
     debugPort = 5005
 
-    containerName = 'plugin-bilibili-bangumi'
-    // 控制台会挂起，等待点击 Attach debugger 按钮
-    suspend = true
+    containerName = 'halo-dev'
+    suspend = false
 }

@@ -1,0 +1,208 @@
+package top.roozen.bangumi.service;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.math.NumberUtils;
+import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
+import run.halo.app.plugin.ReactiveSettingFetcher;
+import top.roozen.bangumi.client.IBilibiliBangumiClient;
+import top.roozen.bangumi.model.Bangumi;
+import top.roozen.bangumi.model.BangumiConverter;
+import top.roozen.bangumi.model.BilibiliApiResponse;
+import top.roozen.bangumi.request.BilibiliBangumiRequest;
+import top.roozen.bangumi.sqlite.BangumiStore;
+
+@Slf4j
+@Service
+public class BangumiSyncService {
+
+    public static final int PAGE_SIZE = 30;
+    public static final int MAX_PAGES = 200;
+    private static final Duration PAGE_DELAY = Duration.ofMillis(250);
+    private static final Duration TYPE_TIMEOUT = Duration.ofSeconds(90);
+
+    private final IBilibiliBangumiClient client;
+    private final ReactiveSettingFetcher settingFetcher;
+    private final BangumiStore store;
+    private final AtomicBoolean syncing = new AtomicBoolean(false);
+
+    public BangumiSyncService(IBilibiliBangumiClient client, ReactiveSettingFetcher settingFetcher, BangumiStore store) {
+        this.client = client;
+        this.settingFetcher = settingFetcher;
+        this.store = store;
+    }
+
+    public boolean isSyncing() {
+        return syncing.get();
+    }
+
+    public record BaseSettings(String vmid, boolean useThumbnail, int pageSize, int syncIntervalMinutes) {
+        public static BaseSettings from(Map<?, ?> m) {
+            Map<?, ?> safe = m == null ? Map.of() : m;
+            Object vmidObj = safe.get("vmid");
+            String vmid = vmidObj == null || vmidObj.toString().isBlank() ? "88704593" : vmidObj.toString().trim();
+            boolean disableThumb = boolValue(safe.get("enable_cover_thumbnail"), false);
+            int pageSize = clamp(intValue(safe.get("pageSize"), 10), 1, 100);
+            boolean syncEnabled = boolValue(safe.get("sync_enabled"), true);
+            int interval = resolveIntervalMinutes(safe, syncEnabled);
+            return new BaseSettings(vmid, !disableThumb, pageSize, interval);
+        }
+
+        /** 解析自动同步有效间隔（分钟）：0 表示关闭自动同步；支持分钟/小时/天单位并收敛到 5~43200 分钟。 */
+        public static int resolveIntervalMinutes(Map<?, ?> safe, boolean syncEnabled) {
+            if (!syncEnabled) return 0;
+            Object valueObj = safe.get("sync_interval_value");
+            if (valueObj != null) {
+                int val = intValue(valueObj, 30);
+                String unit = safe.get("sync_interval_unit") == null ? "minute" : safe.get("sync_interval_unit").toString().trim();
+                long factor = switch (unit) {
+                    case "hour" -> 60L;
+                    case "day" -> 1440L;
+                    default -> 1L;
+                };
+                long mins = (long) Math.max(val, 1) * factor;
+                return (int) Math.max(5L, Math.min(43_200L, mins));
+            }
+            int legacy = intValue(safe.get("sync_interval_minutes"), 30);
+            return legacy <= 0 ? 0 : clamp(legacy, 5, 43_200);
+        }
+
+        private static boolean boolValue(Object o, boolean def) {
+            if (o instanceof Boolean b) return b;
+            if (o != null) return Boolean.parseBoolean(o.toString());
+            return def;
+        }
+
+        private static int intValue(Object o, int def) {
+            if (o instanceof Number n) return n.intValue();
+            if (o != null) return NumberUtils.toInt(o.toString(), def);
+            return def;
+        }
+
+        private static int clamp(int v, int min, int max) {
+            return Math.max(min, Math.min(max, v));
+        }
+    }
+
+    public record SyncTypeOutcome(int typeNum, boolean success, int count, String message) {}
+
+    public record SyncReport(boolean triggered, List<SyncTypeOutcome> outcomes, long durationMs, String message) {
+        public boolean allSuccess() {
+            if (!triggered || outcomes.isEmpty()) return false;
+            for (SyncTypeOutcome o : outcomes) if (!o.success()) return false;
+            return true;
+        }
+    }
+
+    public Mono<BaseSettings> loadSettings() {
+        return settingFetcher.fetch("base", Map.class)
+            .map(BaseSettings::from)
+            .defaultIfEmpty(BaseSettings.from(Map.of()));
+    }
+
+    /**
+     * 非阻塞触发一次全量同步（追番 + 追剧）。任一类型任一分页失败时，该类型完全保留旧快照。
+     */
+    public Mono<SyncReport> syncAll() {
+        if (!syncing.compareAndSet(false, true)) {
+            return Mono.just(new SyncReport(false, List.of(), 0L, "同步正在进行中，本次触发已合并跳过"));
+        }
+        long start = System.currentTimeMillis();
+        return loadSettings()
+            .flatMap(s -> Flux.concat(syncType(1, s), syncType(2, s)).collectList())
+            .map(outcomes -> new SyncReport(true, outcomes, System.currentTimeMillis() - start, "完成"))
+            .onErrorResume(e -> Mono.just(new SyncReport(true, List.of(), System.currentTimeMillis() - start, safeMsg(e))))
+            .doFinally(sig -> syncing.set(false));
+    }
+
+    private Mono<SyncTypeOutcome> syncType(int typeNum, BaseSettings settings) {
+        Mono<BangumiListFetch> fetch = Mono.defer(() -> fetchAllPages(typeNum, settings))
+            .timeout(TYPE_TIMEOUT);
+        return fetch
+            .flatMap(result -> persistSnapshot(typeNum, settings.vmid(), result.items())
+                .map(count -> {
+                    log.info("[Bangumi] 本地缓存同步成功 typeNum={}, items={}", typeNum, count);
+                    return new SyncTypeOutcome(typeNum, true, count, "ok");
+                }))
+            .onErrorResume(e -> {
+                log.warn("[Bangumi] 同步失败 typeNum={}，已保留原有本地缓存: {}", typeNum, safeMsg(e));
+                return Mono.just(new SyncTypeOutcome(typeNum, false, -1, safeMsg(e)));
+            });
+    }
+
+    private record BangumiListFetch(List<Bangumi> items) {}
+
+    private Mono<BangumiListFetch> fetchAllPages(int typeNum, BaseSettings settings) {
+        BilibiliBangumiRequest firstReq = buildRequest(typeNum, settings.vmid(), 1);
+        return client.listBiliBangumiByPage(firstReq).flatMap(first -> {
+            int total = first != null ? first.getTotal() : 0;
+            List<Bangumi> firstItems = convertItems(first != null ? first.getList() : null, settings.useThumbnail(), typeNum);
+            if (total <= 0) {
+                return Mono.just(new BangumiListFetch(firstItems));
+            }
+            int totalPages = Math.min(MAX_PAGES, (int) Math.ceil(total / (double) PAGE_SIZE));
+            if (totalPages <= 1) {
+                return Mono.just(new BangumiListFetch(dedupe(firstItems)));
+            }
+            return Flux.range(2, totalPages - 1)
+                .concatMap(pn -> client.listBiliBangumiByPage(buildRequest(typeNum, settings.vmid(), pn))
+                    .delayElement(PAGE_DELAY))
+                .collectList()
+                .map(pages -> {
+                    List<Bangumi> merged = new ArrayList<>(firstItems);
+                    for (BilibiliApiResponse.DataNode page : pages) {
+                        merged.addAll(convertItems(page != null ? page.getList() : null, settings.useThumbnail(), typeNum));
+                    }
+                    return new BangumiListFetch(dedupe(merged));
+                });
+        });
+    }
+
+    private Mono<Integer> persistSnapshot(int typeNum, String vmid, List<Bangumi> items) {
+        return Mono.fromCallable(() -> {
+            store.replaceSnapshot(typeNum, vmid, items);
+            return items.size();
+        }).subscribeOn(Schedulers.boundedElastic());
+    }
+
+    private static BilibiliBangumiRequest buildRequest(int typeNum, String vmid, int pn) {
+        return BilibiliBangumiRequest.builder()
+            .vmid(vmid)
+            .typeNum(typeNum)
+            .status(0)
+            .ps(PAGE_SIZE)
+            .pn(pn)
+            .build();
+    }
+
+    private static List<Bangumi> convertItems(List<BilibiliApiResponse.BilibiliBangumiItem> items, boolean useThumbnail, int typeNum) {
+        List<Bangumi> out = new ArrayList<>();
+        if (items == null) return out;
+        for (BilibiliApiResponse.BilibiliBangumiItem item : items) {
+            if (item != null && item.getMediaId() != null) {
+                out.add(BangumiConverter.toBangumi(item, useThumbnail, typeNum));
+            }
+        }
+        return out;
+    }
+
+    private static List<Bangumi> dedupe(List<Bangumi> items) {
+        Map<String, Bangumi> map = new LinkedHashMap<>();
+        for (Bangumi b : items) map.put(b.getSpec().getId(), b);
+        return new ArrayList<>(map.values());
+    }
+
+    private static String safeMsg(Throwable e) {
+        if (e == null) return "unknown";
+        String m = e.getMessage();
+        return m == null ? e.getClass().getSimpleName() : m;
+    }
+}

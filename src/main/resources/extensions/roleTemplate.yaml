@@ -1,0 +1,31 @@
+apiVersion: v1alpha1
+kind: Role
+metadata:
+  name: role-template-bangumi-view
+  labels:
+    halo.run/role-template: "true"
+  annotations:
+    rbac.authorization.halo.run/module: "追番"
+    rbac.authorization.halo.run/display-name: "追番查看"
+    rbac.authorization.halo.run/ui-permissions: '["plugin:bangumi:view"]'
+rules:
+  - apiGroups: [ "console.api.bangumi.roozen.top" ]
+    resources: [ "bangumis", "bangumis/sync-status", "bangumis/admin-stats" ]
+    verbs: [ "get" ]
+
+---
+apiVersion: v1alpha1
+kind: Role
+metadata:
+  name: role-template-bangumi-cache-manage
+  labels:
+    halo.run/role-template: "true"
+  annotations:
+    rbac.authorization.halo.run/module: "追番"
+    rbac.authorization.halo.run/display-name: "追番管理"
+    rbac.authorization.halo.run/ui-permissions: '["plugin:bangumi:manage"]'
+    rbac.authorization.halo.run/dependencies: '["role-template-bangumi-view"]'
+rules:
+  - apiGroups: [ "console.api.bangumi.roozen.top" ]
+    resources: [ "bangumis", "bangumis/sync", "bangumis/mark", "bangumis/sync-status", "bangumis/admin-stats" ]
+    verbs: [ "get", "create", "update" ]

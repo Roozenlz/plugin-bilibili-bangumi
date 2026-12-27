@@ -1,6 +1,6 @@
 <h1 align="center">Halo 2.0 追番插件</h1>
 <p align="center">
-  <a href="https://github.com/halo-dev/halo"><img alt="Halo version" src="https://img.shields.io/badge/Halo-2.7.0%2B-blue?style=flat&logo=data:image/webp;base64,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" /></a>
+  <a href="https://github.com/halo-dev/halo"><img alt="Halo version" src="https://img.shields.io/badge/Halo-2.23.0%2B-blue?style=flat&logo=data:image/webp;base64,UklGRvIIAABXRUJQVlA4WAoAAAAwAAAA/wAA/wAASUNDUFQCAAAAAAJUbGNtcwQwAABtbnRyUkdCIFhZWiAH5QADAAQACAA3AAlhY3NwTVNGVAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9tYAAQAAAADTLWxjbXMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAtkZXNjAAABCAAAAD5jcHJ0AAABSAAAAEx3dHB0AAABlAAAABRjaGFkAAABqAAAACxyWFlaAAAB1AAAABRiWFlaAAAB6AAAABRnWFlaAAAB/AAAABRyVFJDAAACEAAAACBnVFJDAAACEAAAACBiVFJDAAACEAAAACBjaHJtAAACMAAAACRtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACIAAAAcAHMAUgBHAEIAIABJAEUAQwA2ADEAOQA2ADYALQAyAC4AMQAAbWx1YwAAAAAAAAABAAAADGVuVVMAAAAwAAAAHABOAG8AIABjAG8AcAB5AHIAaQBnAGgAdAAsACAAdQBzAGUAIABmAHIAZQBlAGwAeVhZWiAAAAAAAAD21gABAAAAANMtc2YzMgAAAAAAAQxCAAAF3v//8yUAAAeTAAD9kP//+6H///2iAAAD3AAAwG5YWVogAAAAAAAAb6AAADj1AAADkFhZWiAAAAAAAAAknwAAD4QAALbDWFlaIAAAAAAAAGKXAAC3hwAAGNlwYXJhAAAAAAADAAAAAmZmAADypwAADVkAABPQAAAKW2Nocm0AAAAAAAMAAAAAo9cAAFR7AABMzQAAmZoAACZmAAAPXEFMUEhaAQAAAYAca9uT6h2GGqAMfkvIYS1bqMLQRtYydCsd6EoqUEIJlxUzfObsfZd/REwAnqkGi9U2zYXKPN2uFgOFNzQro4MQexhVzNcYfiT0Rr7xgnYoFIetZ9mB0BzYTynFQnSsnuBmQnXmPtQrhOyi+4BbCN2Fe1cpE8IzdYcdC+WRdSsQ0tc3WkJ784oR8rYzLnwh3gNgRsxFJlAR6svAiLshcOBuDyXkOwP2+gv25iv2llv2Nil7Sc5eLtr/2v/a/9r/2v/a/9r/2v/a/9r/2v/a/1qBOXt5yl6yZW+zYm+5YG8+YK+v2HNw4G4PjLgbAhXuyoAZMReZAHzmPAAwQt52xgVavDVxPWBtjZt2zFlk3YLKGPtTuNct+Co6uL9bsFV08aibcZV18HgpZipSeKYV8BRYeHIr5GjXxPMNL+In8gy81CwP98zsh2UTb+j058tNknORJ5vlvO/gmVZQOCAWBQAA0CsAnQEqAAEAAT6RSKJLJaejoaZxSDDwEgljbt55aXeTP+BXlhoXPx7qa/orzv/3v1m+IB+qvXm8xnm9ekP/M+oB0pe8if3D/nZVBdkAhED7XJUp8b+FZjAj5MHIOCIokaCNKfvoG4vP7oj0XAzjxFeB9tUVtTESVP/aY1lhrL8cod9g1sira7v7nenUGe5EhLq7mnTB/zfdOyb9qvgJ0XHxCVhwtpQumtwPj4uNGqbQfkjCY2Qsv9IY+if8rkmazqdC3VnWznJ3NQEKeRz4EuFcPjwytLS3gV3SHg3PkLJ6K1G8PPn9Tg0xIEhWaLR4/IeFPzCClRF937pwGFZnOO+Mol3wl9AqRKSLU9HFXFk7jwr5X1gPOzfzint1PtkxmG2msWSN084dWvFb9VN7LO/yxdtpHCgVujUf3lsyIez8shWi8CH2JsmsDEdEWWsmbF0dlrJ6AYYpWKwer8NJ6c1JWhotnAAA/t+EhE7CM+vFX0cwmztaB5B0uyn6h69+3yxzhSk4IEg6NsE3ktfHxypGtqSiyujMsQSLzXx7R7VBrtadgdGMXHLEKxuZxshb+Dp2TDvp+hh4Q+3KEvIDdK3is0L8dAyCgmGghDXlFfpqROaHU3V6SLugmAzsAAM84F5LZmmodxDZww27AWZ9sVDwHW4nlmG63Zxw6BF5f14ONYSnzoUav7wKmh3QlG+mU7n7hqH8VwJac9kY7kcGycxKX+gVEr282FSFSG/3KH4VVFZkGE7lMguu6sH8x/hY/mKYdZbh2L77cCCgTvVWfysNulCR765MNQFenye2LCl5HENLUcweQhV/QvIw78/LxCQ9GILdMwyMjTHEUpEYLlEwyVyUpPiu5PT78qHqjLBX77xoUuetoMsyq7QUN1vkKj7AXYs1bi9UYd6JKrzsIzTWa6ihsOWNN36Buw+itWegwCnZjP3mijpsigm52Ep/lZ4TwX3VuTdcYrQw1fEBK9qgEX3zXyLezd0doYXkZZ6xF98VUHNqRzoUjEYQul09TXVb6n22y5PUEKG7nnKNJDZ/UmRz8Aya4MFuBfkGduKpW3qPWhOUibf6o27l4AoFp05V1MF6X7WZaLTkh+0hAHK+ISwk3KqNNUO1ekN8ku//Y1m7KTMq8GN6DcnbWH/+YQfrkN5TTQ+T0axJQ6FA90zu7y+c9zwQmbsTFn2rQlHculYWL7Pjv/J1JlIKPe9iCq3PXiPwOS8MZDHecwTRCQHYx38igBHIAi72nmhuzZXijpReVjAZlqoszjjSZrGZwHhUnDcYdEMFC6o3w9g5GjFHz5+w/6CKo7hZVAFlHgv7kuGfFVBsnXWovsz7hGFgXr/ksw1zwC7cIrgtazD4k5S8yICbtNRtUIlJoQ3CcRvOfzdesF+BGm/GB1Kv/jSCU4iry+Xq0qdwAXY0fUbzstlNQ7kapmHzS+HJo5Z10GGWQEoZX0Pza8IEYNzFOkEOrIDRH0HPfzpHt+MXJD+5qGanYay6lPgNhDyIE2Bm+e6F92tZDDNxxwMlMFz868kIoD22S7jqSChAg5hSI0dDnlkR1tDEYA6nJu01jAR1w+cmwn1PuukLCSlEYCazCHeyIm9ZBclfkG+Ay5ZgIS7eDxC6LRdpDIwAAIP22FpWD20MUaMZUV4O2j7OMOXqw73gqjlFXwiGI+dE/OtQlDW0AAACd3139g1eb/QnyZDtJ+9RY/ISzYyAc1i35n/xjsd1sGId8gAA" /></a>
   <a href="https://roozen.top"><img alt="Roozen" src="https://img.shields.io/badge/Roozen-%E7%BD%97%E8%B5%9E-blue?style=flat&logo=data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABYAAAAWCAYAAADEtGw7AAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAAACcAAAAnASoJkU8AAATNSURBVEhLjZRbb1NHEMd/59jn2LHj2I5j54aJE4jJhRBoaSiIUDVIbUWLqr7w0j63X6gP/QCV+oAqtS8gSlEBURCohSiJCCEX4gYndhzH+Jbk2Mc+3T3YIVQ89C+tdmd25j+zO7OrVIyKxVtQGvN/1P8Lb3yVWtW0LEtBEbp9KrHYl9/F/67YUteQpa8quA/q7PVbQaRCTvZGY19s2urGnoStl/tiSF/V1ko0jKXSkmt70RgNYwlbdUBukjdNJaRKlQS2Qho3dvczlhYNx33Pg/JBNPcbUGV0+whCOHiUJqReKv6+cYutly/3ZRsHyRq+ElKlNtZ2ts0h0Qwm5XI2w61rd1mdf/56v0nSdBY4sLQhitdA01AMOUmCwkaSWsVgfSXBiXiUYqG0H7BumuxsbVFKb4iRpLSZol6rvUmsVq3Zy2YmEuVslrJw8CpVipaDdCoH25vMLW1wdGwYt1OaWkRHRpifnkPXNE5/OkU++ZK27m5Uh/M1sQBWvU5qaZXk8isMU8fT6mB0xE+hvMPj2w8wdys8ebaGqbpw1Kt4ayUGYz0Yuof+0TjvffIxlsj4VXKN4OEYSj6ZtIxCnky6RK4YRNVc9uXL5M3SPxQ3N3g4Myckh62VxXZaJl+cj+PvbCdfVTlxcQpVVW2/7OoyHbEjonjiGK5giNy2haq7ha9CpbhJrbDC2HiExOIcXk3BqYj7k6TUcGtw/cEiN6/P0H3kKLu5berixNXdHepVU9ALGrNiWnd/uoaJH82t4/L3klu9x7HxAQJeN1d//I2eaFA46YR6XBSzr2htdeETAe4sBmjzWFz59oJNujK7zPzMBpe+mUKp7OxZd35+RL0iovlVWjSdTl+N6ECU9LNlVmae4tAVdp1dDI51szb3lL7jo4QCPn79ZZqtghNd2cPp8bNT0XGYZaJRXVyNw4HuclEXBZRdoGRXadtOUJq+j3c3RX+XC83jZeJMjGjsMIPjxwj3BUgll/F5RdHd7cSHO/lwMiZ6t8r4+xG+/O4r8VeIJ+IUd6h529Eya8QDFjuiE+y/QhTL2+rl1Efn8Pd0Uc5tUc7n0Frc9E+cZPxUhKG2BCcnj3OoP0K4ZRvL4UIRyQpaQexU0TSV6NkzzG47SBkaNdE65VJZGChkph+Kar8gs5GmtauXnVzBDurv6iB+ope2jiC7pTz5irh/T83uKPvlGXumyAw6h0bxhQJET0+QUNpZr3pFC1kYpSL5tQSDFy8Rjo+TXEgwf/sR6eV/eLG2Rer5IonlVTaNHf688wePb/6OKqupV3U00S7i06fD56I1FKTeEaMWiLC3Z4gOVKiLBLJLC8LG4Mj5KXrixwgcGqCiajx9Msu5y5f5bOI4Qz0dpMXJlGImay3dWBdv/R6qt05keFQQh1GMAqnZGXSjjFGp4B0YxhsJ4w73UBFXVEyvMzA5Jf6MGle//4HONjeHh+L0fXBG1Ex0RUubj0J2TvSjga+zUxTpEOHBIRz+CCG3Qijcjs/vo/fsBWqKzubigvgPeukeO0UhtYHD6eDzr6/Q2h5k4OykqJf++uXKv2JrZZXM/ALdJ0do8QeF8zM8IXGkv+6jlPO4+waJTV60X2VGXofI0ilebM2s4hCzaVTRPS209/XbhbOAfwF38BCq9WRp8wAAAABJRU5ErkJggg=="></a>
   <a href="./LICENSE"><img alt="LICENSE MIT" src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat"></a>
   <a href="https://github.com/Roozenlz/plugin-bilibili-bangumi/releases"><img alt="LICENSE MIT" src="https://img.shields.io/badge/releases-1.4.0-blue.svg?style=flat"></a>
@@ -49,190 +49,187 @@ cd path/to/plugin-bilibili-bangumi
 
 
 ## 主题适配
-插件为主题端提供了 `/bangumis` 路由，模板为 `bangumis.html`。
 
-### 模板变量
-#### 路由信息
+- 最低 Halo 版本：**2.23.0**（Java 21）。提供 `/bangumis` 页面路由（主题需提供 `bangumis.html` 模板）与主题 Finder 接口。
+- **本地缓存**：插件后台定时从 B 站同步数据到本地 SQLite（`plugins/plugin-bilibili-bangumi/plugin-bilibili-bangumi.sqlite`）。**所有 Finder 与 `/bangumis` 页面只读本地缓存，不在页面渲染中请求 B 站接口**；同步失败自动保留上一次完整快照。
+- **接口兼容**：优先使用新版 `bangumiV2Finder`；**完全兼容老版本接口调用 `bangumiFinder`**（签名与 `spec` 返回结构不变）。
+- **版本门控**（新主题建议加，避免旧版插件的实时外部请求拖慢首页）：`pluginFinder.available('plugin-bilibili-bangumi', '>=1.5.0') and bangumiV2Finder != null`。
+- 提示：B 站封面域名 `i0.hdslb.com` 有防盗链，`<img>` 建议加 `referrerpolicy="no-referrer"`。
+- **后台「追番」管理页**：Console 左侧「内容」分组下提供「追番」页面（海报/列表双视图、搜索筛选、一键同步），可维护每条番剧的「我的评分」「我的短评」与「前台展示」开关。
+- **字段与隐藏规则**：`myScore`、`myRemark` 独立存储在本地标记表中，B 站同步不会覆盖；设为「前台隐藏」的条目会被两个 Finder 和 `/bangumis` 自动排除（后台管理页仍可见）。
 
-| 模板路径 | 访问路径 |
+### 1. `/bangumis` 页面路由与模板变量
+
+| 路由 | 说明 |
 | --- | --- |
-| `/templates/bangumis.html` | `/bangumis` |
+| `/bangumis`、`/bangumis/page/{page}` | 前台追番页面（使用主题 `templates/bangumis.html`） |
 
-#### 路由可选参数
+URL 参数：`page`（默认 1）、`typeNum`（1追番/2追剧，默认 1）、`status`（0全部/1想看/2在看/3已看，默认 0）、`size`（默认取后台设置 `pageSize`）。
 
-| 参数名 | 描述 | 示例 |
-| --- | --- | --- |
-| `page` | 分页页码 | `/bangumis?page=1` 或 `/bangumis/page/1` |
-| `typeNum` | 番剧类型（1.追番，2.追剧） | `/bangumis?typeNum=1` |
-| `status` | 番剧状态（0.全部，1.想看，2.在看，3.已看） | `/bangumis?status=2` |
-| `size` | 每页显示数量 | `/bangumis?size=20` |
-
-#### 变量
-
-| 变量名 | 类型 | 描述 |
-| --- | --- | --- |
-| `bangumis` | `BangumiListResult` | 追番列表数据，包含分页信息 |
-
-#### 示例
+模板变量 `bangumis` 为 `BangumiListResult`，`items` 元素为 `Bangumi` 模型（字段在 `item.spec.*`）：
 
 ```html
 <ul>
     <li th:each="bangumi : ${bangumis.items}">
-        <img th:src="${bangumi.spec.cover}" th:alt="${bangumi.spec.title}" width="280">
+        <img th:src="${bangumi.spec.cover}" th:alt="${bangumi.spec.title}" referrerpolicy="no-referrer" loading="lazy" width="280">
         <h3 th:text="${bangumi.spec.title}"></h3>
-        <p th:text="${bangumi.spec.type}"></p>
-        <p th:text="${bangumi.spec.area}"></p>
-        <p th:text="${bangumi.spec.score}"></p>
     </li>
 </ul>
 <div th:if="${bangumis.hasPrevious() || bangumis.hasNext()}">
-   <a th:href="@{${bangumis.prevUrl}}">
-      <span>上一页</span>
-   </a>
-   <span th:text="${bangumis.page}"></span>
-   <a th:href="@{${bangumis.nextUrl}}">
-      <span>下一页</span>
-   </a>
+    <a th:if="${bangumis.hasPrevious()}" th:href="${bangumis.prevUrl}">上一页</a>
+    <span th:text="${bangumis.page} + ' / ' + ${bangumis.totalPages}"></span>
+    <a th:if="${bangumis.hasNext()}" th:href="${bangumis.nextUrl}">下一页</a>
 </div>
 ```
 
-### Finder API
+### 2. 新版接口 `bangumiV2Finder`（1.5.0+ 推荐）
 
-#### list(typeNum, status, page, size)
+返回 `Mono`/`Flux`，模板中直接用于 `th:with`/`th:each`/`th:if`/`th:inline`（Halo 自动解包，**不要手写 `.block()`**）。所有返回条目为扁平 VO（无 `spec`/`metadata` 包装）。
 
-**描述**：根据分页参数获取番剧列表
+#### 接口定义
 
-**参数**
-- `typeNum`：int - 番剧类型（1.追番，2.追剧）
-- `status`：int - 番剧状态（0.全部，1.想看，2.在看，3.已看）
-- `page`：int - 分页页码，从 1 开始
-- `size`：int - 分页条数
+```java
+public interface BangumiV2Finder {
+    Mono<BangumiPageVo> list(int typeNum, int status, int page, int size);
+    Mono<BangumiPageVo> list(Map<String, Object> params);
+    Flux<BangumiItemVo> listAll(int typeNum, int status);
+    Mono<BangumiItemVo> get(int typeNum, String mediaId);
+    Mono<BangumiOverviewVo> overview(int limit);
+    Mono<BangumiStatsVo> stats();
+    Mono<Boolean> hasData();
+    boolean isAvailable();
+}
+```
 
-**返回值**：`BangumiListResult`
+#### 参数与自动收敛
 
-**示例**
+- `typeNum`：`1` 追番、`2` 追剧（非 `2` 自动按 `1` 处理）。
+- `status`：`0` 全部、`1` 想看、`2` 在看、`3` 已看（非 `0..3` 自动按 `0`）。
+- `page`：从 1 开始（`<1` 收敛为 `1`）；`size`：收敛 `1..100`。
+- `list(Map)` 支持 `page`（默认 1）、`size`（默认 12）、`typeNum`（默认 1）、`status`（默认 0），支持数字字符串、`null` Map。
+- `overview(limit)` 的 `limit` 收敛 `1..50`（`<1` 默认 `10`）。所有接口**参数越界只收敛不抛异常**。
+
+#### VO 字段定义
+
+**`BangumiItemVo`**（条目）：
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | `String` | B 站 `media_id` |
+| `title` | `String` | 标题 |
+| `type` / `area` | `String` | 类型名（如番剧/国创/电影）/ 地区（可空） |
+| `cover` | `String` | 封面 URL |
+| `totalCount` | `String` | 集数文案，如「全13话」 |
+| `follow` / `view` / `danmaku` / `coin` | `String` | 追番、播放、弹幕、投币格式化字符串（可空或 `-`） |
+| `score` | `String` | B 站评分，如 `"9.8"`（可空） |
+| `des` | `String` | 简介（可空） |
+| `url` | `String` | B 站跳转链接 |
+| `status` / `typeNum` | `Integer` | 状态（1想看/2在看/3已看）/ 类型（1追番/2追剧） |
+| `myScore` / `myRemark` | `String` | 后台设置的「我的评分」「我的短评」（未设置则为 `null`） |
+
+**`BangumiPageVo`**（分页）：
+
+| 字段 / 方法 | 类型 | 说明 |
+| --- | --- | --- |
+| `items` | `List<BangumiItemVo>` | 当前页列表（非 null） |
+| `page` / `size` | `int` | 收敛后的页码 / 每页条数 |
+| `total` / `totalPages` | `long` / `int` | 总条数 / 总页数（`getTotalPages()` 同义） |
+| `typeNum` / `status` | `int` | 收敛后的查询类型 / 状态 |
+| `hasPrevious()` / `hasNext()` | `boolean` | JSON 中字段名为 `hasPrevious` / `hasNext` |
+| `prevUrl` / `nextUrl` | `String`（可空） | 上下页链接（`/bangumis/page/N?typeNum=...&status=...&size=...`） |
+
+**`BangumiOverviewVo`**（首页聚合）：`anime`（`List<BangumiItemVo>` 追番预览）、`tv`（追剧预览）、`animeTotal`（`long`）、`tvTotal`（`long`）、`lastSyncAt`（`Long` 最近同步毫秒时间戳，可空）、`ready`（`boolean` 缓存是否已有数据）。
+
+**`BangumiStatsVo`**（状态计数）：`animeTotal`、`tvTotal`、`animeWish`、`animeWatching`、`animeWatched`、`tvWish`、`tvWatching`、`tvWatched`（均 `long`）、`lastSyncAt`（`Long`），以及模板方法 `getStatusCount(typeNum, status)` / `getTypeCount(typeNum)`（返回 `long`）。
+
+#### 接入示例
+
+**分页网格 + 上下页**
 
 ```html
-<th:block th:with="bangumis = ${bangumiFinder.list(1, 0, 1, 10)}">
+<div th:with="pg = ${bangumiV2Finder.list(1, 0, 1, 12)}">
+    <div class="grid">
+        <a th:each="item : ${pg.items}" th:href="${item.url}" target="_blank" rel="noopener noreferrer">
+            <img th:src="${item.cover}" th:alt="${item.title}" referrerpolicy="no-referrer" loading="lazy" decoding="async">
+            <h3 th:text="${item.title}"></h3>
+            <span th:text="${item.score}"></span>
+        </a>
+    </div>
+    <div th:if="${pg.hasPrevious() or pg.hasNext()}">
+        <a th:if="${pg.hasPrevious()}" th:href="${pg.prevUrl}">上一页</a>
+        <span th:text="${pg.page} + ' / ' + ${pg.totalPages}"></span>
+        <a th:if="${pg.hasNext()}" th:href="${pg.nextUrl}">下一页</a>
+    </div>
+</div>
+```
+
+**状态筛选导航（带数量）**
+
+```html
+<nav th:with="st = ${bangumiV2Finder.stats()}">
+    <a th:href="@{/bangumis(typeNum=1,status=0)}" th:text="'全部 (' + ${st.getStatusCount(1, 0)} + ')'"></a>
+    <a th:href="@{/bangumis(typeNum=1,status=2)}" th:text="'在看 (' + ${st.getStatusCount(1, 2)} + ')'"></a>
+    <a th:href="@{/bangumis(typeNum=1,status=3)}" th:text="'已看 (' + ${st.getStatusCount(1, 3)} + ')'"></a>
+</nav>
+```
+
+**首页小组件（一次同时取追番+追剧）**
+
+```html
+<section th:with="ov = ${bangumiV2Finder.overview(6)}">
+    <div th:if="${ov.ready}">
+        <article th:each="item : ${ov.anime}">
+            <img th:src="${item.cover}" th:alt="${item.title}" referrerpolicy="no-referrer" loading="lazy" decoding="async">
+            <span th:text="${item.title}"></span>
+        </article>
+    </div>
+    <p th:unless="${ov.ready}">数据首次同步中，请稍后刷新…</p>
+</section>
+```
+
+**注入前端 JS（扁平 JSON）与单条查询**
+
+```html
+<script th:inline="javascript">
+    window.bangumiSSR = {
+        overview: /*[[${bangumiV2Finder.overview(6)}]]*/ null,
+        watching: /*[[${bangumiV2Finder.list({typeNum: 1, status: 2, page: 1, size: 12})}]]*/ null
+    };
+    // watching.items[i].title / .cover 直接可用
+</script>
+<div th:with="one = ${bangumiV2Finder.get(1, '21087073')}" th:if="${one != null}" th:text="${one.title}"></div>
+```
+
+### 3. 兼容老版本接口调用 `bangumiFinder`
+
+**明确兼容老版本接口调用**：历史公开方法签名、返回类型、`Bangumi.spec.*` 字段结构和 `BangumiListResult` 均保持不变，`item.metadata.name` 非空，老主题模板无需修改。
+
+- 1.5.0 起数据来源改为本地 SQLite 缓存（不再实时请求 B 站），`BangumiSpec` 仅新增了 `status`、`typeNum`、`myScore`、`myRemark` 可选字段。
+- `list` 参数非法（如 `size < 1`）仍返回 `404 ResponseStatusException`（保持旧行为）。
+- 注意：`getBiliDataAll` 会返回本地全部条目，不建议在首页全量内联，建议改用 `bangumiV2Finder.list` 有界查询。
+
+| 旧接口方法签名 | 返回类型 |
+| --- | --- |
+| `getBiliData(int typeNum, int status, int ps, int pn)` | `List<Bangumi>`（`ps`/`pn` 小于 1 返回空列表） |
+| `getBiliDataAll(int typeNum, int status)` | `List<Bangumi>` |
+| `getDataTotal(int typeNum, int status)` | `Integer` |
+| `list(Map<String, Object> params)` | `Mono<BangumiListResult>` |
+| `list(int typeNum, int status, int page, int size)` | `Mono<BangumiListResult>`（`sizeFromConfig` 默认 `true`） |
+| `list(int typeNum, int status, int page, int size, boolean sizeFromConfig)` | `Mono<BangumiListResult>` |
+
+`BangumiListResult` 字段：`items`（`List<Bangumi>`）、`page`、`size`、`total`、`typeNum`、`status`、`sizeFromConfig`、`totalPages`/`getTotalPages()`、`hasPrevious()`、`hasNext()`、`prevUrl`、`getPrevUrl()`、`nextUrl`、`getNextUrl()`。
+
+兼容调用示例（旧主题原样可用）：
+
+```html
+<div th:with="recent = ${bangumiFinder.list(1, 0, 1, 10)}">
     <ul>
-        <li th:each="bangumi : ${bangumis.items}">
-            <img th:src="${bangumi.spec.cover}" th:alt="${bangumi.spec.title}" width="280">
+        <li th:each="b : ${recent.items}">
+            <img th:src="${b.spec.cover}" th:alt="${b.spec.title}" referrerpolicy="no-referrer" loading="lazy">
+            <span th:text="${b.spec.title}"></span>
         </li>
     </ul>
-    <div>
-        <span th:text="${bangumis.page}"></span>
-    </div>
-</th:block>
+    <span th:text="${bangumiFinder.getDataTotal(1, 0)}"></span>
+</div>
 ```
 
-#### list({...})
-
-**描述**：统一参数的番剧列表查询方法，支持分页、类型、状态等参数，且均为可选参数。
-
-**参数**
-- `params`：Map - 查询参数，包含：
-  - `page`：int - 分页页码，从 1 开始（默认值：1）
-  - `size`：int - 分页条数（默认值：10）
-  - `typeNum`：int - 番剧类型（1.追番，2.追剧）（默认值：1）
-  - `status`：int - 番剧状态（0.全部，1.想看，2.在看，3.已看）（默认值：0）
-
-**返回值**：`BangumiListResult`
-
-**示例**
-
-```html
-<ul th:with="bangumis = ${bangumiFinder.list({
-  page: 1,
-  size: 10,
-  typeNum: 1,
-  status: 2
-})}">
-    <li th:each="bangumi : ${bangumis.items}">
-        <a th:href="${bangumi.spec.url}" th:text="${bangumi.spec.title}"></a>
-    </li>
-</ul>
-```
-
-#### getBiliData(typeNum, status, ps, pn)
-
-**描述**：根据分页参数获取B站番剧数据
-
-**参数**
-- `typeNum`：int - 番剧类型（1.追番，2.追剧）
-- `status`：int - 番剧状态（0.全部，1.想看，2.在看，3.已看）
-- `ps`：int - 每页数量
-- `pn`：int - 页码
-
-**返回值**：`List<Bangumi>`
-
-**示例**
-
-```html
-<ul>
-    <li th:each="bangumi : ${bangumiFinder.getBiliData(1, 0, 10, 1)}">
-        <img th:src="${bangumi.spec.cover}" th:alt="${bangumi.spec.title}" width="280">
-    </li>
-</ul>
-```
-
-#### getBiliDataAll(typeNum, status)
-
-**描述**：获取所有B站番剧数据
-
-**参数**
-- `typeNum`：int - 番剧类型（1.追番，2.追剧）
-- `status`：int - 番剧状态（0.全部，1.想看，2.在看，3.已看）
-
-**返回值**：`List<Bangumi>`
-
-**示例**
-
-```html
-<ul>
-    <li th:each="bangumi : ${bangumiFinder.getBiliDataAll(1, 0)}">
-        <img th:src="${bangumi.spec.cover}" th:alt="${bangumi.spec.title}" width="280">
-    </li>
-</ul>
-```
-
-### 类型定义
-
-#### Bangumi
-
-```json
-{
-  "spec": {
-    "title": "string",                                  // 番剧名称
-    "type": "string",                                   // 番剧类型
-    "area": "string",                                   // 地区
-    "cover": "string",                                  // 封面图片链接
-    "totalCount": "string",                             // 总集数
-    "id": "string",                                     // 番剧ID
-    "follow": "string",                                 // 追番人数
-    "view": "string",                                   // 播放量
-    "danmaku": "string",                                // 弹幕数
-    "coin": "string",                                   // 硬币数
-    "score": "string",                                  // 评分
-    "des": "string",                                    // 描述
-    "url": "string"                                     // 番剧链接
-  }
-}
-```
-
-#### BangumiListResult
-
-```json
-{
-  "items": [Bangumi],                                     // 番剧列表数据
-  "page": 1,                                              // 当前页码
-  "size": 10,                                             // 每页大小
-  "total": 100,                                           // 总记录数
-  "typeNum": 1,                                           // 类型编号
-  "status": 0,                                            // 状态码
-  "hasPrevious": true,                                    // 是否有上一页
-  "hasNext": true,                                        // 是否有下一页
-  "prevUrl": "/bangumis/page/1?typeNum=1&status=0",       // 上一页URL
-  "nextUrl": "/bangumis/page/3?typeNum=1&status=0",       // 下一页URL
-  "totalPages": 10                                        // 总页数
-}
-```
