@@ -4,6 +4,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -200,10 +201,10 @@ public class BangumiStore {
     }
 
     public BangumiAdminItemVo saveMark(int typeNum, String mediaId, String myScore, String myRemark, boolean hidden) {
-        String score = myScore == null ? "" : myScore.trim();
-        String remark = myRemark == null ? "" : myRemark.trim();
-        if (score.length() > 20) throw new IllegalArgumentException("个人评分长度不能超过 20 个字符");
-        if (remark.length() > 500) throw new IllegalArgumentException("我的短评长度不能超过 500 个字符");
+        String score = normalizeBlankToNull(myScore);
+        String remark = normalizeBlankToNull(myRemark);
+        if (score != null && score.length() > 20) throw new IllegalArgumentException("个人评分长度不能超过 20 个字符");
+        if (remark != null && remark.length() > 500) throw new IllegalArgumentException("我的短评长度不能超过 500 个字符");
         return database.inTransaction(conn -> {
             boolean exists;
             try (PreparedStatement ps = conn.prepareStatement("SELECT 1 FROM bangumi_items WHERE type_num = ? AND media_id = ?")) {
@@ -211,8 +212,8 @@ public class BangumiStore {
                 ps.setString(2, mediaId);
                 try (ResultSet rs = ps.executeQuery()) { exists = rs.next(); }
             }
-            if (!exists) throw new IllegalStateException("条目不存在或已被远端移除: " + mediaId);
-            if (score.isEmpty() && remark.isEmpty() && !hidden) {
+            if (!exists) throw new NoSuchElementException("条目不存在或已被远端移除: " + mediaId);
+            if (score == null && remark == null && !hidden) {
                 try (PreparedStatement ps = conn.prepareStatement("DELETE FROM bangumi_user_marks WHERE type_num = ? AND media_id = ?")) {
                     ps.setInt(1, typeNum);
                     ps.setString(2, mediaId);
@@ -224,8 +225,8 @@ public class BangumiStore {
                     "ON CONFLICT(type_num, media_id) DO UPDATE SET my_score=excluded.my_score, my_remark=excluded.my_remark, hidden=excluded.hidden, updated_at=excluded.updated_at")) {
                     ps.setInt(1, typeNum);
                     ps.setString(2, mediaId);
-                    ps.setString(3, score);
-                    ps.setString(4, remark);
+                    if (score == null) ps.setNull(3, Types.VARCHAR); else ps.setString(3, score);
+                    if (remark == null) ps.setNull(4, Types.VARCHAR); else ps.setString(4, remark);
                     ps.setInt(5, hidden ? 1 : 0);
                     ps.setLong(6, System.currentTimeMillis());
                     ps.executeUpdate();
@@ -329,8 +330,8 @@ public class BangumiStore {
         s.setUrl(rs.getString("url"));
         s.setStatus(rs.getInt("follow_status"));
         s.setTypeNum(rs.getInt("type_num"));
-        s.setMyScore(rs.getString("my_score"));
-        s.setMyRemark(rs.getString("my_remark"));
+        s.setMyScore(normalizeBlankToNull(rs.getString("my_score")));
+        s.setMyRemark(normalizeBlankToNull(rs.getString("my_remark")));
         b.setSpec(s);
         return b;
     }
@@ -342,9 +343,15 @@ public class BangumiStore {
             .totalCount(rs.getString("total_count_text")).score(rs.getString("score"))
             .follow(rs.getString("follow_text")).view(rs.getString("view_text"))
             .status(rs.getInt("follow_status")).url(rs.getString("url")).des(rs.getString("des"))
-            .myScore(rs.getString("my_score")).myRemark(rs.getString("my_remark"))
+            .myScore(normalizeBlankToNull(rs.getString("my_score"))).myRemark(normalizeBlankToNull(rs.getString("my_remark")))
             .hidden(rs.getInt("is_hidden") == 1).updatedAt(rs.getObject("updated_at") != null ? rs.getLong("updated_at") : null)
             .build();
+    }
+
+    private static String normalizeBlankToNull(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private static String nullToEmpty(String s) { return s == null ? "" : s; }

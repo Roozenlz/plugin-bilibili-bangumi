@@ -86,6 +86,6 @@ export async function saveBangumiMark(payload: BangumiMarkPayload): Promise<Bang
 }
 
 export async function triggerBangumiSync(): Promise<BangumiSyncReport> {
-  const res = await axiosInstance.post<BangumiSyncReport>(`${BASE}/bangumis/sync`, null, { timeout: 240000 });
+  const res = await axiosInstance.post<BangumiSyncReport>(`${BASE}/bangumis/-/sync`, null, { timeout: 240000 });
   return res.data;
 }

@@ -24,8 +24,6 @@ public class BilibiliBangumiRequest {
      * 3.已看   
      */
     private int status;
-
-    private boolean useWebp;
     
     // 追番类型：1.追番 2.追剧
     private int typeNum;

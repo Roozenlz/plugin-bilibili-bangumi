@@ -10,8 +10,8 @@ metadata:
     rbac.authorization.halo.run/ui-permissions: '["plugin:bangumi:view"]'
 rules:
   - apiGroups: [ "console.api.bangumi.roozen.top" ]
-    resources: [ "bangumis", "bangumis/sync-status", "bangumis/admin-stats" ]
-    verbs: [ "get" ]
+    resources: [ "bangumis" ]
+    verbs: [ "get", "list" ]
 
 ---
 apiVersion: v1alpha1
@@ -27,5 +27,10 @@ metadata:
     rbac.authorization.halo.run/dependencies: '["role-template-bangumi-view"]'
 rules:
   - apiGroups: [ "console.api.bangumi.roozen.top" ]
-    resources: [ "bangumis", "bangumis/sync", "bangumis/mark", "bangumis/sync-status", "bangumis/admin-stats" ]
-    verbs: [ "get", "create", "update" ]
+    resources: [ "bangumis" ]
+    verbs: [ "get", "list", "update" ]
+  - apiGroups: [ "console.api.bangumi.roozen.top" ]
+    resources: [ "bangumis/sync" ]
+    verbs: [ "create" ]
+  - nonResourceURLs: [ "/apis/console.api.bangumi.roozen.top/v1alpha1/bangumis/sync" ]
+    verbs: [ "create" ]

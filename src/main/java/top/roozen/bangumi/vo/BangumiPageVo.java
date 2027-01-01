@@ -6,6 +6,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import top.roozen.bangumi.util.BangumiPaginationUrlBuilder;
 
 @Data
 @Builder
@@ -34,14 +35,10 @@ public class BangumiPageVo {
     }
 
     public String getPrevUrl() {
-        return hasPrevious() ? pageUrl(page - 1) : null;
+        return BangumiPaginationUrlBuilder.buildPrevUrl(page, typeNum, status, size, true);
     }
 
     public String getNextUrl() {
-        return hasNext() ? pageUrl(page + 1) : null;
-    }
-
-    private String pageUrl(int p) {
-        return "/bangumis/page/" + p + "?typeNum=" + typeNum + "&status=" + status + "&size=" + size;
+        return BangumiPaginationUrlBuilder.buildNextUrl(page, size, total, typeNum, status, true);
     }
 }

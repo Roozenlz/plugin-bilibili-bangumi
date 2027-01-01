@@ -3,9 +3,11 @@ package top.roozen.bangumi.finder;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
+import run.halo.app.plugin.ReactiveSettingFetcher;
 import run.halo.app.theme.finders.Finder;
 import top.roozen.bangumi.model.Bangumi;
 import top.roozen.bangumi.model.BangumiListResult;
@@ -19,10 +21,18 @@ import top.roozen.bangumi.service.BangumiQueryService;
 public class BangumiFinder {
 
     private static final Duration LEGACY_BLOCK_TIMEOUT = Duration.ofSeconds(5);
+    private static final int DEFAULT_PAGE_SIZE = 10;
     private final BangumiQueryService queryService;
+    private final ReactiveSettingFetcher settingFetcher;
+
+    @Autowired
+    public BangumiFinder(BangumiQueryService queryService, ReactiveSettingFetcher settingFetcher) {
+        this.queryService = queryService;
+        this.settingFetcher = settingFetcher;
+    }
 
     public BangumiFinder(BangumiQueryService queryService) {
-        this.queryService = queryService;
+        this(queryService, null);
     }
 
     public List<Bangumi> getBiliData(int typeNum, int status, int ps, int pn) {
@@ -42,11 +52,27 @@ public class BangumiFinder {
         int typeNum = BangumiQueryService.toInt(safe.get("typeNum"), 1);
         int status = BangumiQueryService.toInt(safe.get("status"), 0);
         int page = BangumiQueryService.toInt(safe.get("page"), 1);
-        int size = BangumiQueryService.toInt(safe.get("size"), 10);
-        if (!validateParams(typeNum, status, page, size)) {
-            return Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "Invalid parameters"));
+        Object rawSize = safe.get("size");
+        boolean sizeFromConfig = rawSize == null || (rawSize instanceof String s && s.isBlank());
+        if (!sizeFromConfig) {
+            int size = BangumiQueryService.toInt(rawSize, DEFAULT_PAGE_SIZE);
+            return list(typeNum, status, page, size, false);
         }
-        return list(typeNum, status, page, size, true);
+        return resolveDefaultPageSize(settingFetcher)
+            .flatMap(size -> list(typeNum, status, page, size, true));
+    }
+
+    public static Mono<Integer> resolveDefaultPageSize(ReactiveSettingFetcher settingFetcher) {
+        if (settingFetcher == null) {
+            return Mono.just(DEFAULT_PAGE_SIZE);
+        }
+        return settingFetcher.fetch("base", Map.class)
+            .map(setting -> clampPageSize(BangumiQueryService.toInt(setting.get("pageSize"), DEFAULT_PAGE_SIZE)))
+            .defaultIfEmpty(DEFAULT_PAGE_SIZE);
+    }
+
+    private static int clampPageSize(int value) {
+        return Math.max(1, Math.min(100, value));
     }
 
     public Mono<BangumiListResult> list(int typeNum, int status, int page, int size) {

@@ -92,17 +92,24 @@ public class BangumiDatabase implements DisposableBean {
             connection.commit();
             connection.setAutoCommit(autoCommit);
             return result;
-        } catch (SQLException | RuntimeException e) {
-            try {
-                connection.rollback();
-            } catch (SQLException rollbackError) {
-                e.addSuppressed(rollbackError);
-            }
-            try {
-                connection.setAutoCommit(true);
-            } catch (SQLException ignored) {
-            }
+        } catch (SQLException e) {
+            rollbackQuietly(e);
             throw new IllegalStateException("Bangumi transaction rolled back", e);
+        } catch (RuntimeException e) {
+            rollbackQuietly(e);
+            throw e;
+        }
+    }
+
+    private void rollbackQuietly(Exception cause) {
+        try {
+            connection.rollback();
+        } catch (SQLException rollbackError) {
+            cause.addSuppressed(rollbackError);
+        }
+        try {
+            connection.setAutoCommit(true);
+        } catch (SQLException ignored) {
         }
     }
 

@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import lombok.Data;
+import lombok.extern.slf4j.Slf4j;
 import org.springdoc.webflux.core.fn.SpringdocRouteBuilder;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -19,8 +20,10 @@ import run.halo.app.extension.GroupVersion;
 import top.roozen.bangumi.service.BangumiSyncScheduler;
 import top.roozen.bangumi.service.BangumiSyncService;
 import top.roozen.bangumi.sqlite.BangumiStore;
+import top.roozen.bangumi.sqlite.StorageUnavailableException;
 import top.roozen.bangumi.vo.BangumiAdminItemVo;
 
+@Slf4j
 @Component
 public class BangumiAdminEndpoint implements CustomEndpoint {
 
@@ -74,7 +77,16 @@ public class BangumiAdminEndpoint implements CustomEndpoint {
             BangumiStore.AdminPage p = store.listAdmin(safeTypeNum, safeStatus, safeVisibility, safeSort, keyword, (page - 1) * size, size);
             int totalPages = size > 0 ? (int) Math.ceil((double) p.total() / size) : 0;
             return new AdminListResponse(p.items(), page, size, p.total(), totalPages);
-        }).subscribeOn(Schedulers.boundedElastic()).flatMap(body -> ServerResponse.ok().bodyValue(body));
+        }).subscribeOn(Schedulers.boundedElastic())
+            .flatMap(body -> ServerResponse.ok().bodyValue(body))
+            .onErrorResume(StorageUnavailableException.class, e -> {
+                log.warn("[Bangumi] 查询管理列表失败：本地存储不可用", e);
+                return Mono.error(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "本地缓存存储暂不可用，请稍后重试"));
+            })
+            .onErrorResume(IllegalStateException.class, e -> {
+                log.error("[Bangumi] 查询管理列表失败", e);
+                return Mono.error(new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "查询列表失败，请稍后重试"));
+            });
     }
 
     private Mono<ServerResponse> adminStats(ServerRequest req) {
@@ -96,7 +108,15 @@ public class BangumiAdminEndpoint implements CustomEndpoint {
                 m.put("nextSyncAt", settings.syncIntervalMinutes() > 0 ? syncScheduler.nextDueAtMillis() : null);
                 return m;
             }).subscribeOn(Schedulers.boundedElastic())
-        ).flatMap(body -> ServerResponse.ok().bodyValue(body));
+        ).flatMap(body -> ServerResponse.ok().bodyValue(body))
+            .onErrorResume(StorageUnavailableException.class, e -> {
+                log.warn("[Bangumi] 查询后台统计失败：本地存储不可用", e);
+                return Mono.error(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "本地缓存存储暂不可用，请稍后重试"));
+            })
+            .onErrorResume(IllegalStateException.class, e -> {
+                log.error("[Bangumi] 查询后台统计失败", e);
+                return Mono.error(new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "查询统计失败，请稍后重试"));
+            });
     }
 
     private Mono<ServerResponse> saveMark(ServerRequest req) {
@@ -110,8 +130,16 @@ public class BangumiAdminEndpoint implements CustomEndpoint {
                 return Mono.fromCallable(() -> store.saveMark(typeNum, mediaId, p.getMyScore(), p.getMyRemark(), Boolean.TRUE.equals(p.getHidden())))
                     .subscribeOn(Schedulers.boundedElastic())
                     .flatMap(item -> ServerResponse.ok().bodyValue(item))
-                    .onErrorResume(IllegalArgumentException.class, e -> Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e)))
-                    .onErrorResume(IllegalStateException.class, e -> Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage(), e)));
+                    .onErrorResume(IllegalArgumentException.class, e -> Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage())))
+                    .onErrorResume(NoSuchElementException.class, e -> Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage())))
+                    .onErrorResume(StorageUnavailableException.class, e -> {
+                        log.warn("[Bangumi] 保存标记失败：本地存储不可用", e);
+                        return Mono.error(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "本地缓存存储暂不可用，请稍后重试"));
+                    })
+                    .onErrorResume(IllegalStateException.class, e -> {
+                        log.error("[Bangumi] 保存标记失败：数据库/事务异常 typeNum={} mediaId={}", typeNum, mediaId, e);
+                        return Mono.error(new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "保存标记失败，请稍后重试"));
+                    });
             })
             .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "请求体不能为空")));
     }

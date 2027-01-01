@@ -3,8 +3,13 @@ package top.roozen.bangumi.sqlite;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.NoSuchElementException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -99,6 +104,41 @@ class BangumiStoreTest {
         assertEquals(3, store.count(1, 0));
 
         assertThrows(IllegalArgumentException.class, () -> store.saveMark(1, "a", "x".repeat(25), "", false));
-        assertThrows(IllegalStateException.class, () -> store.saveMark(1, "not-exists", "9", "", false));
+        assertThrows(NoSuchElementException.class, () -> store.saveMark(1, "not-exists", "9", "", false));
+    }
+
+    @Test
+    void blankScoreAndRemarkNormalizeToNullOnWriteAndLegacyRead() throws Exception {
+        Path dbFile = tempDir.resolve("bangumi.sqlite");
+        store.replaceSnapshot(1, "u1", List.of(item("a", 1, 2, "A"), item("b", 1, 2, "B")));
+
+        var saved = store.saveMark(1, "a", "   ", "", true);
+        assertNull(saved.getMyScore());
+        assertNull(saved.getMyRemark());
+        assertTrue(saved.isHidden());
+
+        try (Connection conn = DriverManager.getConnection("jdbc:sqlite:" + dbFile.toAbsolutePath());
+             PreparedStatement ps = conn.prepareStatement("SELECT my_score, my_remark FROM bangumi_user_marks WHERE type_num=1 AND media_id='a'");
+             ResultSet rs = ps.executeQuery()) {
+            assertTrue(rs.next());
+            assertNull(rs.getString("my_score"), "写库时纯空格 myScore 应存为 SQL NULL");
+            assertNull(rs.getString("my_remark"), "写库时空串 myRemark 应存为 SQL NULL");
+        }
+
+        try (Connection conn = DriverManager.getConnection("jdbc:sqlite:" + dbFile.toAbsolutePath());
+             PreparedStatement ps = conn.prepareStatement(
+                 "INSERT INTO bangumi_user_marks(type_num, media_id, my_score, my_remark, hidden, updated_at) VALUES(1, 'b', '', '   ', 0, 1)")) {
+            ps.executeUpdate();
+        }
+
+        Bangumi found = store.findById(1, "b");
+        assertNotNull(found);
+        assertNull(found.getSpec().getMyScore(), "读取历史空串 my_score 应归一化为 null");
+        assertNull(found.getSpec().getMyRemark(), "读取历史纯空格 my_remark 应归一化为 null");
+
+        var adminPage = store.listAdmin(1, 0, "visible", "default", "", 0, 20);
+        assertEquals(1, adminPage.total());
+        assertNull(adminPage.items().get(0).getMyScore());
+        assertNull(adminPage.items().get(0).getMyRemark());
     }
 }
