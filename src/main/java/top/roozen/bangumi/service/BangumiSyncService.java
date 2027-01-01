@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.math.NumberUtils;
@@ -13,6 +14,8 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 import run.halo.app.plugin.ReactiveSettingFetcher;
+import top.roozen.bangumi.client.BilibiliApiException;
+import top.roozen.bangumi.client.BilibiliBangumiClient;
 import top.roozen.bangumi.client.IBilibiliBangumiClient;
 import top.roozen.bangumi.model.Bangumi;
 import top.roozen.bangumi.model.BangumiConverter;
@@ -48,7 +51,7 @@ public class BangumiSyncService {
         public static BaseSettings from(Map<?, ?> m) {
             Map<?, ?> safe = m == null ? Map.of() : m;
             Object vmidObj = safe.get("vmid");
-            String vmid = vmidObj == null || vmidObj.toString().isBlank() ? "88704593" : vmidObj.toString().trim();
+            String vmid = vmidObj == null ? "" : vmidObj.toString().trim();
             boolean disableThumb = boolValue(safe.get("enable_cover_thumbnail"), false);
             int pageSize = clamp(intValue(safe.get("pageSize"), 10), 1, 100);
             boolean syncEnabled = boolValue(safe.get("sync_enabled"), true);
@@ -92,7 +95,11 @@ public class BangumiSyncService {
         }
     }
 
-    public record SyncTypeOutcome(int typeNum, boolean success, int count, String message) {}
+    public record SyncTypeOutcome(int typeNum, boolean success, int count, String message, String errorKind) {
+        public SyncTypeOutcome(int typeNum, boolean success, int count, String message) {
+            this(typeNum, success, count, message, null);
+        }
+    }
 
     public record SyncReport(boolean triggered, List<SyncTypeOutcome> outcomes, long durationMs, String message) {
         public boolean allSuccess() {
@@ -117,10 +124,45 @@ public class BangumiSyncService {
         }
         long start = System.currentTimeMillis();
         return loadSettings()
-            .flatMap(s -> Flux.concat(syncType(1, s), syncType(2, s)).collectList())
-            .map(outcomes -> new SyncReport(true, outcomes, System.currentTimeMillis() - start, "完成"))
-            .onErrorResume(e -> Mono.just(new SyncReport(true, List.of(), System.currentTimeMillis() - start, safeMsg(e))))
+            .flatMap(s -> {
+                if (!BilibiliBangumiClient.isValidVmid(s.vmid())) {
+                    String msg = "请先在插件基本设置中配置有效的纯数字 B站 UID";
+                    String kind = BilibiliApiException.ErrorKind.PERMANENT_CONFIG_ERROR.name();
+                    List<SyncTypeOutcome> outcomes = List.of(
+                        new SyncTypeOutcome(1, false, -1, msg, kind),
+                        new SyncTypeOutcome(2, false, -1, msg, kind)
+                    );
+                    return Mono.just(new SyncReport(true, outcomes, System.currentTimeMillis() - start, msg));
+                }
+                return Flux.concat(syncType(1, s), syncType(2, s))
+                    .collectList()
+                    .map(outcomes -> buildReport(outcomes, System.currentTimeMillis() - start));
+            })
+            .onErrorResume(e -> {
+                log.warn("[Bangumi] 同步流程异常: {}", e.toString());
+                String msg = formatOutcomeError(e);
+                return Mono.just(new SyncReport(true, List.of(), System.currentTimeMillis() - start, msg));
+            })
             .doFinally(sig -> syncing.set(false));
+    }
+
+    private SyncReport buildReport(List<SyncTypeOutcome> outcomes, long durationMs) {
+        boolean allOk = !outcomes.isEmpty() && outcomes.stream().allMatch(SyncTypeOutcome::success);
+        if (allOk) {
+            return new SyncReport(true, outcomes, durationMs, "完成");
+        }
+        List<SyncTypeOutcome> failed = outcomes.stream().filter(o -> !o.success()).toList();
+        long distinctMessages = failed.stream().map(SyncTypeOutcome::message).distinct().count();
+        String summary;
+        if (distinctMessages == 1 && !failed.isEmpty()) {
+            summary = failed.get(0).message();
+        } else {
+            summary = failed.stream()
+                .map(o -> (o.typeNum() == 2 ? "追剧：" : "追番：") + o.message())
+                .reduce((a, b) -> a + "；" + b)
+                .orElse("同步未完成，已保留原有本地缓存");
+        }
+        return new SyncReport(true, outcomes, durationMs, summary);
     }
 
     private Mono<SyncTypeOutcome> syncType(int typeNum, BaseSettings settings) {
@@ -130,11 +172,13 @@ public class BangumiSyncService {
             .flatMap(result -> persistSnapshot(typeNum, settings.vmid(), result.items())
                 .map(count -> {
                     log.info("[Bangumi] 本地缓存同步成功 typeNum={}, items={}", typeNum, count);
-                    return new SyncTypeOutcome(typeNum, true, count, "ok");
+                    return new SyncTypeOutcome(typeNum, true, count, "ok", null);
                 }))
             .onErrorResume(e -> {
-                log.warn("[Bangumi] 同步失败 typeNum={}，已保留原有本地缓存: {}", typeNum, safeMsg(e));
-                return Mono.just(new SyncTypeOutcome(typeNum, false, -1, safeMsg(e)));
+                String errorKind = extractErrorKind(e);
+                String safeReason = formatOutcomeError(e);
+                log.warn("[Bangumi] 同步失败 typeNum={}, kind={}，已保留原有本地缓存: {}", typeNum, errorKind, safeMsg(e));
+                return Mono.just(new SyncTypeOutcome(typeNum, false, -1, safeReason, errorKind));
             });
     }
 
@@ -143,27 +187,100 @@ public class BangumiSyncService {
     private Mono<BangumiListFetch> fetchAllPages(int typeNum, BaseSettings settings) {
         BilibiliBangumiRequest firstReq = buildRequest(typeNum, settings.vmid(), 1);
         return client.listBiliBangumiByPage(firstReq).flatMap(first -> {
-            int total = first != null ? first.getTotal() : 0;
-            List<Bangumi> firstItems = convertItems(first != null ? first.getList() : null, settings.useThumbnail(), typeNum);
-            if (total <= 0) {
-                return Mono.just(new BangumiListFetch(firstItems));
+            if (first == null) {
+                return Mono.error(new BilibiliApiException(
+                    BilibiliApiException.ErrorKind.TRANSIENT, null, null, "上游返回空数据节点，已保留原有本地缓存"));
             }
-            int totalPages = Math.min(MAX_PAGES, (int) Math.ceil(total / (double) PAGE_SIZE));
-            if (totalPages <= 1) {
+            int total = first.getTotal();
+            if (total < 0) {
+                return Mono.error(new BilibiliApiException(
+                    BilibiliApiException.ErrorKind.TRANSIENT, null, null, "上游返回异常总数，已保留原有本地缓存"));
+            }
+            List<Bangumi> firstItems = convertItems(first.getList(), settings.useThumbnail(), typeNum);
+            if (total == 0) {
                 return Mono.just(new BangumiListFetch(dedupe(firstItems)));
             }
-            return Flux.range(2, totalPages - 1)
+            if (firstItems.isEmpty()) {
+                return Mono.error(new BilibiliApiException(
+                    BilibiliApiException.ErrorKind.TRANSIENT, null, null,
+                    "上游返回总数 " + total + " 但列表为空，疑似响应结构变化，已保留原有本地缓存"));
+            }
+            int requiredPages = (int) Math.ceil(total / (double) PAGE_SIZE);
+            if (requiredPages > MAX_PAGES) {
+                return Mono.error(new BilibiliApiException(
+                    BilibiliApiException.ErrorKind.TRANSIENT, null, null,
+                    "达到分页上限（" + MAX_PAGES + " 页），总数 " + total + " 超出单次抓取范围，已保留原有本地缓存"));
+            }
+            if (requiredPages <= 1) {
+                return Mono.just(new BangumiListFetch(dedupe(firstItems)));
+            }
+            return Flux.range(2, requiredPages - 1)
                 .concatMap(pn -> client.listBiliBangumiByPage(buildRequest(typeNum, settings.vmid(), pn))
                     .delayElement(PAGE_DELAY))
                 .collectList()
-                .map(pages -> {
+                .flatMap(pages -> {
                     List<Bangumi> merged = new ArrayList<>(firstItems);
                     for (BilibiliApiResponse.DataNode page : pages) {
                         merged.addAll(convertItems(page != null ? page.getList() : null, settings.useThumbnail(), typeNum));
                     }
-                    return new BangumiListFetch(dedupe(merged));
+                    List<Bangumi> deduped = dedupe(merged);
+                    if (deduped.isEmpty()) {
+                        return Mono.error(new BilibiliApiException(
+                            BilibiliApiException.ErrorKind.TRANSIENT, null, null,
+                            "分页抓取解析结果为空，已保留原有本地缓存"));
+                    }
+                    return Mono.just(new BangumiListFetch(deduped));
                 });
         });
+    }
+
+    private static String extractErrorKind(Throwable e) {
+        if (e instanceof BilibiliApiException be) {
+            return be.getKind().name();
+        }
+        return BilibiliApiException.ErrorKind.TRANSIENT.name();
+    }
+
+    private static String formatOutcomeError(Throwable e) {
+        if (e instanceof BilibiliApiException be) {
+            return switch (be.getKind()) {
+                case RATE_LIMITED -> {
+                    String codeInfo = be.getApiCode() != null ? "（错误码 " + be.getApiCode() + "）"
+                        : (be.getHttpStatus() != null ? "（HTTP " + be.getHttpStatus() + "）" : "");
+                    yield "触发 B站风控限流" + codeInfo + "，已保留原有本地缓存并进入冷却期";
+                }
+                case PERMANENT_CONFIG_ERROR -> {
+                    if (Integer.valueOf(53013).equals(be.getApiCode())) {
+                        yield "B站隐私设置未公开追番追剧（错误码 53013），请在隐私设置开启后重试";
+                    }
+                    if (Integer.valueOf(-400).equals(be.getApiCode())) {
+                        yield "B站请求参数或 UID 无效（错误码 -400），请检查插件设置中的 B站 UID";
+                    }
+                    if (be.getApiCode() == null && be.getHttpStatus() == null) {
+                        yield "请先在插件基本设置中配置有效的纯数字 B站 UID";
+                    }
+                    String codeInfo = be.getApiCode() != null ? "错误码 " + be.getApiCode() : "HTTP " + be.getHttpStatus();
+                    yield "配置或上游权限异常（" + codeInfo + "），请检查插件设置后重试";
+                }
+                case TRANSIENT -> {
+                    String msg = be.getMessage();
+                    if (msg != null && (msg.contains("已保留原有本地缓存") || msg.contains("达到分页上限"))) {
+                        yield msg;
+                    }
+                    if (be.getHttpStatus() != null) {
+                        yield "上游接口暂时不可用（HTTP " + be.getHttpStatus() + "），已保留原有本地缓存";
+                    }
+                    if (be.getApiCode() != null) {
+                        yield "上游接口返回异常（错误码 " + be.getApiCode() + "），已保留原有本地缓存";
+                    }
+                    yield "网络或上游服务暂时异常，已保留原有本地缓存";
+                }
+            };
+        }
+        if (e instanceof TimeoutException) {
+            return "同步超时，已保留原有本地缓存";
+        }
+        return "同步失败，已保留原有本地缓存，请稍后重试或查看服务端日志";
     }
 
     private Mono<Integer> persistSnapshot(int typeNum, String vmid, List<Bangumi> items) {

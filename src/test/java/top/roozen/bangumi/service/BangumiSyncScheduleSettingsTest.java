@@ -31,4 +31,11 @@ class BangumiSyncScheduleSettingsTest {
         assertEquals(0, BangumiSyncService.BaseSettings.from(Map.of("sync_interval_minutes", 0)).syncIntervalMinutes());
         assertEquals(30, BangumiSyncService.BaseSettings.from(Map.of()).syncIntervalMinutes());
     }
+
+    @Test
+    void doesNotFallbackToHardcodedAuthorVmid() {
+        assertEquals("", BangumiSyncService.BaseSettings.from(Map.of()).vmid());
+        assertEquals("", BangumiSyncService.BaseSettings.from(Map.of("vmid", "   ")).vmid());
+        assertEquals("123456", BangumiSyncService.BaseSettings.from(Map.of("vmid", " 123456 ")).vmid());
+    }
 }

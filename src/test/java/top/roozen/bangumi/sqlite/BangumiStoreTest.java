@@ -141,4 +141,57 @@ class BangumiStoreTest {
         assertNull(adminPage.items().get(0).getMyScore());
         assertNull(adminPage.items().get(0).getMyRemark());
     }
+
+    @Test
+    void normalizesAndCountsOutOfRangeFollowStatusesConsistently() throws Exception {
+        Bangumi invalidStatus = item("bad", 1, 99, "Bad");
+        Bangumi wishStatus = item("wish", 1, 1, "Wish");
+        Bangumi watchingStatus = item("ok", 1, 2, "Ok");
+        store.replaceSnapshot(1, "u1", List.of(invalidStatus, wishStatus, watchingStatus));
+
+        assertEquals(2, store.findById(1, "bad").getSpec().getStatus());
+        assertEquals(3, store.count(1, 0));
+        var initialCounts = store.statusCounts();
+        assertEquals(3, initialCounts.animeTotal());
+        assertEquals(0, initialCounts.get(1, 0));
+        assertEquals(1, initialCounts.get(1, 1));
+        assertEquals(2, initialCounts.get(1, 2));
+        assertEquals(0, initialCounts.get(1, 3));
+        assertEquals(initialCounts.animeTotal(),
+            initialCounts.get(1, 1) + initialCounts.get(1, 2) + initialCounts.get(1, 3));
+
+        // 模拟历史遗留直接写入越界 follow_status=77 与 follow_status=0 的行
+        Path dbFile = tempDir.resolve("bangumi.sqlite");
+        try (Connection conn = DriverManager.getConnection("jdbc:sqlite:" + dbFile.toAbsolutePath());
+             PreparedStatement ps = conn.prepareStatement(
+                 "INSERT INTO bangumi_items(type_num, media_id, title, follow_status, sort_order, updated_at) VALUES(1, ?, ?, ?, ?, 1)")) {
+            ps.setString(1, "legacy-77");
+            ps.setString(2, "Legacy77");
+            ps.setInt(3, 77);
+            ps.setInt(4, 9);
+            ps.executeUpdate();
+            ps.setString(1, "legacy-0");
+            ps.setString(2, "Legacy0");
+            ps.setInt(3, 0);
+            ps.setInt(4, 10);
+            ps.executeUpdate();
+        }
+
+        assertEquals(2, store.findById(1, "legacy-77").getSpec().getStatus());
+        assertEquals(2, store.findById(1, "legacy-0").getSpec().getStatus());
+
+        var c = store.statusCounts();
+        assertEquals(5, store.count(1, 0));
+        assertEquals(store.count(1, 0), c.animeTotal(), "全部统计必须等于 count(1, 0)");
+        assertEquals(0, c.get(1, 0), "bucket[0] 恒为 0");
+        assertEquals(c.animeTotal(), c.get(1, 1) + c.get(1, 2) + c.get(1, 3),
+            "三子状态之和必须严格等于全部");
+        assertEquals(4, c.get(1, 2));
+        assertEquals(c.get(1, 2), store.count(1, 2));
+        assertEquals(4, store.list(1, 2, 0, 10).size());
+        assertEquals(4, store.listAdmin(1, 2, "all", "default", "", 0, 10).total());
+        assertTrue(store.listAdmin(1, 2, "all", "default", "", 0, 10).items().stream()
+            .allMatch(it -> it.getStatus() == 2));
+        assertEquals(4, store.adminStats().watchingTotal());
+    }
 }

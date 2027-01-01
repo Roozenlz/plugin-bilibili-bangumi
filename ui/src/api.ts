@@ -55,7 +55,7 @@ export interface BangumiMarkPayload {
 
 export interface BangumiSyncReport {
   triggered: boolean;
-  outcomes: { typeNum: number; success: boolean; count: number; message: string }[];
+  outcomes: { typeNum: number; success: boolean; count: number; message: string; errorKind?: string | null }[];
   durationMs: number;
   message: string;
 }

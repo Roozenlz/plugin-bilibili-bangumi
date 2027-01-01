@@ -11,6 +11,7 @@ import java.util.NoSuchElementException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import top.roozen.bangumi.model.Bangumi;
+import top.roozen.bangumi.model.BangumiConverter;
 import top.roozen.bangumi.vo.BangumiAdminItemVo;
 
 @Component
@@ -24,6 +25,8 @@ public class BangumiStore {
         "b.danmaku_text, b.coin_text, b.score, b.des, b.url, b.follow_status, b.updated_at, um.my_score, um.my_remark, COALESCE(um.hidden, 0) AS is_hidden"
         + JOIN_CLAUSE;
     private static final String VISIBLE_FILTER = " AND COALESCE(um.hidden, 0) = 0 ";
+    private static final String NORMALIZED_STATUS_EXPR =
+        "CASE WHEN b.follow_status IN (1, 2, 3) THEN b.follow_status ELSE " + BangumiConverter.DEFAULT_FOLLOW_STATUS + " END";
 
     private final BangumiDatabase database;
 
@@ -58,7 +61,7 @@ public class BangumiStore {
                     insert.setString(i++, s.getScore());
                     insert.setString(i++, s.getDes());
                     insert.setString(i++, s.getUrl());
-                    insert.setInt(i++, s.getStatus() != null ? s.getStatus() : 0);
+                    insert.setInt(i++, BangumiConverter.normalizeFollowStatus(s.getStatus()));
                     insert.setInt(i++, order++);
                     insert.setLong(i++, now);
                     insert.addBatch();
@@ -128,11 +131,12 @@ public class BangumiStore {
                     int status = rs.getInt(2);
                     long c = rs.getLong(3);
                     long[] bucket = typeNum == 2 ? tv : anime;
-                    if (status >= 0 && status < bucket.length) bucket[status] += c;
+                    int normalized = BangumiConverter.normalizeFollowStatus(status);
+                    bucket[normalized] += c;
                 }
             }
-            long animeTotal = anime[0] + anime[1] + anime[2] + anime[3];
-            long tvTotal = tv[0] + tv[1] + tv[2] + tv[3];
+            long animeTotal = anime[1] + anime[2] + anime[3];
+            long tvTotal = tv[1] + tv[2] + tv[3];
             return new StatusCounts(animeTotal, tvTotal, anime, tv, maxLastSyncAt(conn));
         });
     }
@@ -168,7 +172,7 @@ public class BangumiStore {
         StringBuilder where = new StringBuilder(" WHERE 1=1 ");
         List<Object> params = new ArrayList<>();
         if (typeNum == 1 || typeNum == 2) { where.append(" AND b.type_num = ? "); params.add(typeNum); }
-        if (status >= 1 && status <= 3) { where.append(" AND b.follow_status = ? "); params.add(status); }
+        if (status >= 1 && status <= 3) { where.append(" AND (" + NORMALIZED_STATUS_EXPR + ") = ? "); params.add(status); }
         if ("hidden".equals(visibility)) where.append(" AND COALESCE(um.hidden, 0) = 1 ");
         else if ("visible".equals(visibility)) where.append(" AND COALESCE(um.hidden, 0) = 0 ");
         if (keyword != null && !keyword.isBlank()) {
@@ -242,7 +246,7 @@ public class BangumiStore {
         String sql = "SELECT COUNT(*), "
             + "COALESCE(SUM(CASE WHEN COALESCE(um.hidden, 0) = 0 THEN 1 ELSE 0 END), 0), "
             + "COALESCE(SUM(CASE WHEN COALESCE(um.hidden, 0) = 1 THEN 1 ELSE 0 END), 0), "
-            + "COALESCE(SUM(CASE WHEN b.follow_status = 2 AND COALESCE(um.hidden, 0) = 0 THEN 1 ELSE 0 END), 0), "
+            + "COALESCE(SUM(CASE WHEN (" + NORMALIZED_STATUS_EXPR + ") = 2 AND COALESCE(um.hidden, 0) = 0 THEN 1 ELSE 0 END), 0), "
             + "COALESCE(SUM(CASE WHEN b.type_num = 1 AND COALESCE(um.hidden, 0) = 0 THEN 1 ELSE 0 END), 0), "
             + "COALESCE(SUM(CASE WHEN b.type_num = 2 AND COALESCE(um.hidden, 0) = 0 THEN 1 ELSE 0 END), 0)"
             + JOIN_CLAUSE;
@@ -273,7 +277,7 @@ public class BangumiStore {
     }
 
     private static List<Bangumi> queryList(Connection conn, int typeNum, int status, int offset, int limit, boolean withLimit, boolean excludeHidden) throws SQLException {
-        String sql = SELECT_COLS + "WHERE b.type_num = ? AND (? = 0 OR b.follow_status = ?)"
+        String sql = SELECT_COLS + "WHERE b.type_num = ? AND (? = 0 OR (" + NORMALIZED_STATUS_EXPR + ") = ?)"
             + (excludeHidden ? VISIBLE_FILTER : "")
             + " ORDER BY b.sort_order ASC, b.media_id ASC" + (withLimit ? " LIMIT ? OFFSET ?" : "");
         List<Bangumi> out = new ArrayList<>(withLimit ? Math.min(Math.max(limit, 0), 256) : 128);
@@ -288,7 +292,7 @@ public class BangumiStore {
     }
 
     private static long countQuery(Connection conn, int typeNum, int status, boolean excludeHidden) throws SQLException {
-        String sql = "SELECT COUNT(*)" + JOIN_CLAUSE + "WHERE b.type_num = ? AND (? = 0 OR b.follow_status = ?)" + (excludeHidden ? VISIBLE_FILTER : "");
+        String sql = "SELECT COUNT(*)" + JOIN_CLAUSE + "WHERE b.type_num = ? AND (? = 0 OR (" + NORMALIZED_STATUS_EXPR + ") = ?)" + (excludeHidden ? VISIBLE_FILTER : "");
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, typeNum);
             ps.setInt(2, status);
@@ -328,7 +332,7 @@ public class BangumiStore {
         s.setScore(rs.getString("score"));
         s.setDes(rs.getString("des"));
         s.setUrl(rs.getString("url"));
-        s.setStatus(rs.getInt("follow_status"));
+        s.setStatus(BangumiConverter.normalizeFollowStatus(rs.getInt("follow_status")));
         s.setTypeNum(rs.getInt("type_num"));
         s.setMyScore(normalizeBlankToNull(rs.getString("my_score")));
         s.setMyRemark(normalizeBlankToNull(rs.getString("my_remark")));
@@ -342,7 +346,7 @@ public class BangumiStore {
             .type(rs.getString("type_name")).area(rs.getString("area")).cover(rs.getString("cover"))
             .totalCount(rs.getString("total_count_text")).score(rs.getString("score"))
             .follow(rs.getString("follow_text")).view(rs.getString("view_text"))
-            .status(rs.getInt("follow_status")).url(rs.getString("url")).des(rs.getString("des"))
+            .status(BangumiConverter.normalizeFollowStatus(rs.getInt("follow_status"))).url(rs.getString("url")).des(rs.getString("des"))
             .myScore(normalizeBlankToNull(rs.getString("my_score"))).myRemark(normalizeBlankToNull(rs.getString("my_remark")))
             .hidden(rs.getInt("is_hidden") == 1).updatedAt(rs.getObject("updated_at") != null ? rs.getLong("updated_at") : null)
             .build();

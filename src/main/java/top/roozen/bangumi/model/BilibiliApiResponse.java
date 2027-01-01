@@ -9,7 +9,7 @@ import lombok.Data;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class BilibiliApiResponse {
 
-    private int code;
+    private Integer code;
     private String message;
     private int ttl;
     private DataNode data;
@@ -32,12 +32,27 @@ public class BilibiliApiResponse {
         private String mediaId;
         @JsonProperty("total_count")
         private int totalCount;
+        @JsonProperty("formal_ep_count")
+        private Integer formalEpCount;
+        @JsonProperty("is_finish")
+        private Integer isFinish;
         @JsonProperty("follow_status")
         private Integer followStatus;
+        private String url;
+        @JsonProperty("new_ep")
+        private NewEp newEp;
         private String evaluate;
         private List<Area> areas;
         private Stat stat;
         private Rating rating;
+
+        @Data
+        @JsonIgnoreProperties(ignoreUnknown = true)
+        public static class NewEp {
+            private Integer id;
+            @JsonProperty("index_show")
+            private String indexShow;
+        }
 
         @Data
         @JsonIgnoreProperties(ignoreUnknown = true)
