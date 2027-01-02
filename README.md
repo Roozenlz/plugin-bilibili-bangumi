@@ -18,7 +18,7 @@ Halo 2.0 的追番插件，支持在 Console 进行管理以及为主题端提�
 2. 安装，插件安装和更新方式可参考：<https://docs.halo.run/user-guide/plugins>
 3. 安装完成之后，访问 Console 左侧的**插件**菜单项打开**追番插件基本设置界面**，填写你的**bilibiliID**。
 ![](assets/biliID.png)
-4. 前台访问地址为 `/bangumis`，需要注意的是，此插件需要**主题提供模板**（**bangumis.html**）才能访问 `/bangumis`。
+4. 前台访问地址为 `/bangumis`。若主题自带 `templates/bangumis.html` 则优先使用主题模板；若主题未提供，则自动回退到插件自带的默认兜底模板。
 
 > 注意，请打开以下开关！！！
 ![](assets/public.png)
@@ -48,9 +48,15 @@ cd path/to/plugin-bilibili-bangumi
 ```
 
 
+## 数据目录与卸载策略
+
+- **本地数据路径**：`<halo-plugins-root>/plugin-bilibili-bangumi/plugin-bilibili-bangumi.sqlite`（及其伴随文件 `-wal`、`-shm`）。
+- **停用与卸载策略**：停用或卸载插件时，**默认保留**上述 SQLite 文件（含个人评分、短评与前台隐藏设置），避免误删不可恢复的个人数据。
+- **手动清理方法**：如需彻底清除本地缓存与个人标记，请先停用并卸载插件，再手动删除 `<halo-plugins-root>/plugin-bilibili-bangumi/` 目录。
+
 ## 主题适配
 
-- 最低 Halo 版本：**2.23.0**（Java 21）。提供 `/bangumis` 页面路由（主题需提供 `bangumis.html` 模板）与主题 Finder 接口。
+- 最低 Halo 版本：**2.23.0**（Java 21）。提供 `/bangumis` 页面路由与主题 Finder 接口；主题提供 `templates/bangumis.html` 时优先使用主题模板，未提供时自动回退插件内置兜底模板 `templates/bangumis.html`。
 - **本地缓存**：插件后台定时从 B 站同步数据到本地 SQLite（`plugins/plugin-bilibili-bangumi/plugin-bilibili-bangumi.sqlite`）。**所有 Finder 与 `/bangumis` 页面只读本地缓存，不在页面渲染中请求 B 站接口**；同步失败自动保留上一次完整快照。
 - **接口兼容**：优先使用新版 `bangumiV2Finder`；**完全兼容老版本接口调用 `bangumiFinder`**（签名与 `spec` 返回结构不变）。
 - **版本门控**（新主题建议加，避免旧版插件的实时外部请求拖慢首页）：`pluginFinder.available('plugin-bilibili-bangumi', '>=1.5.0') and bangumiV2Finder != null`。
@@ -63,6 +69,8 @@ cd path/to/plugin-bilibili-bangumi
 | 路由 | 说明 |
 | --- | --- |
 | `/bangumis`、`/bangumis/page/{page}` | 前台追番页面（使用主题 `templates/bangumis.html`） |
+
+> 若主题未提供 `templates/bangumis.html`，路由会自动回退渲染插件内置的兜底模板，无需主题额外适配即可访问。
 
 URL 参数：`page`（默认 1）、`typeNum`（1追番/2追剧，默认 1）、`status`（0全部/1想看/2在看/3已看，默认 0）、`size`（默认取后台设置 `pageSize`）。
 
@@ -219,6 +227,13 @@ public interface BangumiV2Finder {
 
 `BangumiListResult` 字段：`items`（`List<Bangumi>`）、`page`、`size`、`total`、`typeNum`、`status`、`sizeFromConfig`、`totalPages`/`getTotalPages()`、`hasPrevious()`、`hasNext()`、`prevUrl`、`getPrevUrl()`、`nextUrl`、`getNextUrl()`。
 
+### 升级说明（重要）
+
+1. **B站 UID 需手动配置**：已移除内置默认 UID。首次配置或从旧版本升级后，需在插件设置中填写本人公开的 B 站纯数字 UID（1–20 位，不以 0 开头）；未配置时定时同步与手动同步都会明确提示配置错误，不会拉取他人数据。
+2. **旧版 Finder 参数语义**：`bangumiFinder.getBiliData(typeNum, status, ps, pn)` 保持原参数语义，`ps` 不做 200 上限截断；`bangumiFinder.list(Map)` 在未显式传 `size` 时使用插件设置中的默认分页大小 `pageSize`（默认 10，显式传 `size` 时以传入值为准）。
+3. **本地个人评分与短评保留策略**：后台维护的个人评分、短评与隐藏设置存储在插件数据目录的 SQLite（`<halo-plugins-root>/plugin-bilibili-bangumi/`）中，卸载插件默认保留，重装插件后可恢复。
+4. **异常 `follow_status` 归一化**：非 `1/2/3` 的异常或空 `follow_status` 统一归入「在看」（状态 2），以保证「全部」计数严格等于「想看 + 在看 + 已看」三个子状态之和。
+
 兼容调用示例（旧主题原样可用）：
 
 ```html
@@ -232,4 +247,3 @@ public interface BangumiV2Finder {
     <span th:text="${bangumiFinder.getDataTotal(1, 0)}"></span>
 </div>
 ```
-

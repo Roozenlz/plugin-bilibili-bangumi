@@ -31,4 +31,22 @@ class BangumiSyncScheduleSettingsTest {
         assertEquals(0, BangumiSyncService.BaseSettings.from(Map.of("sync_interval_minutes", 0)).syncIntervalMinutes());
         assertEquals(30, BangumiSyncService.BaseSettings.from(Map.of()).syncIntervalMinutes());
     }
+
+    @Test
+    void doesNotFallbackToHardcodedAuthorVmid() {
+        assertEquals("", BangumiSyncService.BaseSettings.from(Map.of()).vmid());
+        assertEquals("", BangumiSyncService.BaseSettings.from(Map.of("vmid", "   ")).vmid());
+        assertEquals("123456", BangumiSyncService.BaseSettings.from(Map.of("vmid", " 123456 ")).vmid());
+    }
+
+    @Test
+    void vmidRuleUsesOneToTwentyDigitsAcrossSettingsYamlAndValidator() throws Exception {
+        String yaml = java.nio.file.Files.readString(java.nio.file.Path.of("src/main/resources/extensions/settings.yaml"));
+        assertTrue(yaml.contains("validation: 'required|matches:/^[1-9]\\d{0,19}$/'"), "settings.yaml 正则应统一为 1-20 位");
+        assertTrue(top.roozen.bangumi.client.BilibiliBangumiClient.isValidVmid("1"));
+        assertTrue(top.roozen.bangumi.client.BilibiliBangumiClient.isValidVmid("12345678901234567890"), "20 位 UID 应合法");
+        assertFalse(top.roozen.bangumi.client.BilibiliBangumiClient.isValidVmid("012345"), "0 开头不合法");
+        assertFalse(top.roozen.bangumi.client.BilibiliBangumiClient.isValidVmid("123456789012345678901"), "21 位 UID 不合法");
+        assertFalse(top.roozen.bangumi.client.BilibiliBangumiClient.isValidVmid("123abc"));
+    }
 }

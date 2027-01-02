@@ -2,6 +2,7 @@ package top.roozen.bangumi.model;
 
 import java.util.List;
 import lombok.Data;
+import top.roozen.bangumi.util.BangumiPaginationUrlBuilder;
 
 /**
  * 番剧列表结果类，封装番剧分页查询的结果信息
@@ -108,15 +109,7 @@ public class BangumiListResult {
      * @return 上一页的URL字符串，如果不存在上一页则返回null
      */
     public String getPrevUrl() {
-        if (!hasPrevious()) {
-            return null;
-        }
-        StringBuilder url = new StringBuilder("/bangumis/page/" + (page - 1));
-        url.append("?typeNum=").append(typeNum).append("&status=").append(status);
-        if (!sizeFromConfig) {
-            url.append("&size=").append(size);
-        }
-        return url.toString();
+        return BangumiPaginationUrlBuilder.buildPrevUrl(page, typeNum, status, size, !sizeFromConfig);
     }
 
     /**
@@ -125,15 +118,7 @@ public class BangumiListResult {
      * @return 下一页的URL字符串，如果不存在下一页则返回null
      */
     public String getNextUrl() {
-        if (!hasNext()) {
-            return null;
-        }
-        StringBuilder url = new StringBuilder("/bangumis/page/" + (page + 1));
-        url.append("?typeNum=").append(typeNum).append("&status=").append(status);
-        if (!sizeFromConfig) {
-            url.append("&size=").append(size);
-        }
-        return url.toString();
+        return BangumiPaginationUrlBuilder.buildNextUrl(page, size, total, typeNum, status, !sizeFromConfig);
     }
 
     /**

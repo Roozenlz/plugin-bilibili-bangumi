@@ -12,13 +12,18 @@ import org.springframework.web.reactive.function.server.ServerResponse;
 import org.springframework.web.reactive.function.server.ServerRequest;
 import reactor.core.publisher.Mono;
 import run.halo.app.plugin.ReactiveSettingFetcher;
+import run.halo.app.theme.TemplateNameResolver;
+import run.halo.app.theme.router.ModelConst;
 import top.roozen.bangumi.finder.BangumiFinder;
 
 @Configuration
 @RequiredArgsConstructor
 public class BangumiPluginConfig {
+    private static final String TEMPLATE_NAME = "bangumis";
+
     private final BangumiFinder bangumiFinder;
     private final ReactiveSettingFetcher settingFetcher;
+    private final TemplateNameResolver templateNameResolver;
 
     @Bean
     RouterFunction<ServerResponse> repoTemplateRouter() {
@@ -37,33 +42,19 @@ public class BangumiPluginConfig {
     private Mono<ServerResponse> handleBangumis(ServerRequest request, int page) {
         int typeNum = NumberUtils.toInt(request.queryParam("typeNum").orElse(null), 1);
         int status = NumberUtils.toInt(request.queryParam("status").orElse(null), 0);
-        return defaultPageSize()
+        return BangumiFinder.resolveDefaultPageSize(settingFetcher)
             .flatMap(defaultSize -> {
-                boolean sizeFromConfig = request.queryParam("size").isEmpty();
-                int size = request.queryParam("size")
-                    .map(s -> NumberUtils.toInt(s, defaultSize))
-                    .orElse(defaultSize);
+                var sizeParam = request.queryParam("size").map(String::trim).filter(s -> !s.isEmpty());
+                boolean sizeFromConfig = sizeParam.isEmpty();
+                int size = sizeParam.map(s -> NumberUtils.toInt(s, defaultSize)).orElse(defaultSize);
                 return bangumiFinder.list(typeNum, status, page, size, sizeFromConfig);
             })
-            .flatMap(bangumiList -> {
-                Map<String, Object> model = new HashMap<>();
-                model.put("bangumis", bangumiList);
-                return ServerResponse.ok().render("bangumis", model);
-            });
-    }
-
-    private Mono<Integer> defaultPageSize() {
-        return settingFetcher.fetch("base", Map.class)
-            .map(setting -> {
-                Object v = setting.get("pageSize");
-                if (v instanceof Number n) return clamp(n.intValue());
-                if (v != null) return clamp(NumberUtils.toInt(v.toString(), 10));
-                return 10;
-            })
-            .defaultIfEmpty(10);
-    }
-
-    private static int clamp(int v) {
-        return Math.max(1, Math.min(100, v));
+            .flatMap(bangumiList -> templateNameResolver.resolveTemplateNameOrDefault(request.exchange(), TEMPLATE_NAME)
+                .flatMap(templateName -> {
+                    Map<String, Object> model = new HashMap<>();
+                    model.put("bangumis", bangumiList);
+                    model.put(ModelConst.TEMPLATE_ID, TEMPLATE_NAME);
+                    return ServerResponse.ok().render(templateName, model);
+                }));
     }
 }

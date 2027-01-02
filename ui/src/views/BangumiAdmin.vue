@@ -220,11 +220,29 @@ async function handleSyncNow() {
   manualSyncing.value = true;
   try {
     const report = await triggerBangumiSync();
-    const allOk = report.outcomes && report.outcomes.every((o) => o.success);
+    if (!report.triggered) {
+      Toast.info(report.message || "同步正在进行中，本次触发已合并跳过");
+      return;
+    }
+    const outcomes = Array.isArray(report.outcomes) ? report.outcomes : [];
+    const allOk = outcomes.length > 0 && outcomes.every((o) => o.success);
     if (allOk) {
       Toast.success(`同步完成（${(report.durationMs / 1000).toFixed(1)}s），个人标记已保留`);
     } else {
-      Toast.error("部分类型同步失败，已保留原有本地缓存");
+      const anyOk = outcomes.some((o) => o.success);
+      const detail =
+        report.message ||
+        outcomes
+          .filter((o) => !o.success)
+          .map((o) => o.message)
+          .filter(Boolean)
+          .join("；") ||
+        "同步未完成，已保留原有本地缓存";
+      if (anyOk) {
+        Toast.warning(detail);
+      } else {
+        Toast.error(detail);
+      }
     }
     await Promise.all([loadList(true), loadStats(true)]);
   } catch (err) {
