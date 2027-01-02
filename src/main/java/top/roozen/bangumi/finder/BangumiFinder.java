@@ -1,6 +1,5 @@
 package top.roozen.bangumi.finder;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,8 +19,8 @@ import top.roozen.bangumi.service.BangumiQueryService;
 @Finder("bangumiFinder")
 public class BangumiFinder {
 
-    private static final Duration LEGACY_BLOCK_TIMEOUT = Duration.ofSeconds(5);
     private static final int DEFAULT_PAGE_SIZE = 10;
+    private static final int MAX_LEGACY_PAGE_SIZE = 200;
     private final BangumiQueryService queryService;
     private final ReactiveSettingFetcher settingFetcher;
 
@@ -36,15 +35,29 @@ public class BangumiFinder {
     }
 
     public List<Bangumi> getBiliData(int typeNum, int status, int ps, int pn) {
-        return queryService.legacyGetBiliData(typeNum, status, ps, pn).block(LEGACY_BLOCK_TIMEOUT);
+        if (!isValidTypeAndStatus(typeNum, status) || ps < 1 || pn < 1) {
+            return List.of();
+        }
+        int safePs = Math.min(ps, MAX_LEGACY_PAGE_SIZE);
+        long offsetLong = (long) (pn - 1) * safePs;
+        if (offsetLong >= Integer.MAX_VALUE) {
+            return List.of();
+        }
+        return queryService.legacyGetBiliDataSync(typeNum, status, (int) offsetLong, safePs);
     }
 
     public List<Bangumi> getBiliDataAll(int typeNum, int status) {
-        return queryService.legacyGetBiliDataAll(typeNum, status).block(LEGACY_BLOCK_TIMEOUT);
+        if (!isValidTypeAndStatus(typeNum, status)) {
+            return List.of();
+        }
+        return queryService.legacyGetBiliDataAllSync(typeNum, status);
     }
 
     public Integer getDataTotal(int typeNum, int status) {
-        return queryService.legacyGetDataTotal(typeNum, status).block(LEGACY_BLOCK_TIMEOUT);
+        if (!isValidTypeAndStatus(typeNum, status)) {
+            return 0;
+        }
+        return queryService.legacyGetDataTotalSync(typeNum, status);
     }
 
     public Mono<BangumiListResult> list(Map<String, Object> params) {
@@ -86,9 +99,11 @@ public class BangumiFinder {
         return queryService.legacyList(typeNum, status, page, size, sizeFromConfig);
     }
 
+    private static boolean isValidTypeAndStatus(int typeNum, int status) {
+        return (typeNum == 1 || typeNum == 2) && status >= 0 && status <= 3;
+    }
+
     private static boolean validateParams(int typeNum, int status, int page, int size) {
-        if (typeNum != 1 && typeNum != 2) return false;
-        if (status < 0 || status > 3) return false;
-        return page >= 1 && size >= 1;
+        return isValidTypeAndStatus(typeNum, status) && page >= 1 && size >= 1;
     }
 }

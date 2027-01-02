@@ -2,6 +2,7 @@ package top.roozen.bangumi.service;
 
 import java.time.Duration;
 import java.util.List;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
@@ -15,7 +16,8 @@ import top.roozen.bangumi.vo.BangumiOverviewVo;
 import top.roozen.bangumi.vo.BangumiPageVo;
 import top.roozen.bangumi.vo.BangumiStatsVo;
 
-/** 新旧 Finder 共用的本地查询层：所有 JDBC 操作统一放到 boundedElastic，并带超时与兜底。 */
+/** 新旧 Finder 共用的本地查询层：响应式路径统一放到 boundedElastic 并记录降级日志，旧版同步方法直读本地仓储。 */
+@Slf4j
 @Service
 public class BangumiQueryService {
 
@@ -39,6 +41,8 @@ public class BangumiQueryService {
         })
         .subscribeOn(Schedulers.boundedElastic())
         .timeout(READ_TIMEOUT)
+        .doOnError(e -> log.warn("[Bangumi] 查询失败 op=page typeNum={} status={} page={} size={} err={}",
+            typeNum, status, page, size, safeErr(e)))
         .onErrorResume(e -> Mono.just(BangumiPageVo.builder()
             .items(List.of()).page(page).size(size).total(0L).typeNum(typeNum).status(status).build()));
     }
@@ -47,6 +51,8 @@ public class BangumiQueryService {
         return Mono.fromCallable(() -> store.listAll(typeNum, status))
             .subscribeOn(Schedulers.boundedElastic())
             .timeout(READ_TIMEOUT)
+            .doOnError(e -> log.warn("[Bangumi] 查询失败 op=listAll typeNum={} status={} err={}",
+                typeNum, status, safeErr(e)))
             .onErrorReturn(List.of())
             .flatMapMany(Flux::fromIterable)
             .map(BangumiQueryService::toVo);
@@ -54,11 +60,14 @@ public class BangumiQueryService {
 
     public Mono<BangumiItemVo> get(int typeNum, String mediaId) {
         if (mediaId == null || mediaId.isBlank()) return Mono.empty();
-        return Mono.fromCallable(() -> store.findById(typeNum, mediaId.trim()))
+        String normalizedId = mediaId.trim();
+        return Mono.fromCallable(() -> store.findById(typeNum, normalizedId))
             .subscribeOn(Schedulers.boundedElastic())
             .timeout(READ_TIMEOUT)
             .flatMap(Mono::justOrEmpty)
             .map(BangumiQueryService::toVo)
+            .doOnError(e -> log.warn("[Bangumi] 查询失败 op=get typeNum={} mediaId={} err={}",
+                typeNum, normalizedId, safeErr(e)))
             .onErrorResume(e -> Mono.empty());
     }
 
@@ -77,6 +86,7 @@ public class BangumiQueryService {
         })
         .subscribeOn(Schedulers.boundedElastic())
         .timeout(READ_TIMEOUT)
+        .doOnError(e -> log.warn("[Bangumi] 查询失败 op=overview limit={} err={}", limit, safeErr(e)))
         .onErrorResume(e -> Mono.just(BangumiOverviewVo.builder()
             .anime(List.of()).tv(List.of()).animeTotal(0L).tvTotal(0L).lastSyncAt(null).ready(false).build()));
     }
@@ -85,6 +95,7 @@ public class BangumiQueryService {
         return Mono.fromCallable(this::buildStats)
             .subscribeOn(Schedulers.boundedElastic())
             .timeout(READ_TIMEOUT)
+            .doOnError(e -> log.warn("[Bangumi] 查询失败 op=stats err={}", safeErr(e)))
             .onErrorResume(e -> Mono.just(BangumiStatsVo.builder().build()));
     }
 
@@ -92,6 +103,7 @@ public class BangumiQueryService {
         return Mono.fromCallable(() -> store.countTotalAll() > 0)
             .subscribeOn(Schedulers.boundedElastic())
             .timeout(READ_TIMEOUT)
+            .doOnError(e -> log.warn("[Bangumi] 查询失败 op=hasData err={}", safeErr(e)))
             .onErrorReturn(false);
     }
 
@@ -99,24 +111,69 @@ public class BangumiQueryService {
         return store.isAvailable();
     }
 
-    // ---- 旧版同步签名适配（仅由旧 bangumiFinder 调用） ----
+    // ---- 旧版同步签名直读（避免嵌套 block + boundedElastic 超时竞争） ----
+
+    public List<Bangumi> legacyGetBiliDataSync(int typeNum, int status, int offset, int limit) {
+        try {
+            return store.list(typeNum, status, offset, limit);
+        } catch (RuntimeException e) {
+            log.warn("[Bangumi] 查询失败 op=legacyGetBiliData typeNum={} status={} offset={} limit={} err={}",
+                typeNum, status, offset, limit, safeErr(e));
+            return List.of();
+        }
+    }
+
+    public List<Bangumi> legacyGetBiliDataAllSync(int typeNum, int status) {
+        try {
+            return store.listAll(typeNum, status);
+        } catch (RuntimeException e) {
+            log.warn("[Bangumi] 查询失败 op=legacyGetBiliDataAll typeNum={} status={} err={}",
+                typeNum, status, safeErr(e));
+            return List.of();
+        }
+    }
+
+    public int legacyGetDataTotalSync(int typeNum, int status) {
+        try {
+            return (int) Math.min(Integer.MAX_VALUE, store.count(typeNum, status));
+        } catch (RuntimeException e) {
+            log.warn("[Bangumi] 查询失败 op=legacyGetDataTotal typeNum={} status={} err={}",
+                typeNum, status, safeErr(e));
+            return 0;
+        }
+    }
+
+    // ---- 旧版响应式兼容适配器 ----
 
     public Mono<List<Bangumi>> legacyGetBiliData(int typeNum, int status, int ps, int pn) {
         if (ps < 1 || pn < 1) return Mono.just(List.of());
         long offsetLong = (long) (pn - 1) * ps;
-        int offset = offsetLong > Integer.MAX_VALUE - ps ? Integer.MAX_VALUE - ps : (int) offsetLong;
+        if (offsetLong >= Integer.MAX_VALUE) return Mono.just(List.of());
+        int offset = (int) offsetLong;
         return Mono.fromCallable(() -> store.list(typeNum, status, offset, ps))
-            .subscribeOn(Schedulers.boundedElastic()).timeout(READ_TIMEOUT).onErrorReturn(List.of());
+            .subscribeOn(Schedulers.boundedElastic())
+            .timeout(READ_TIMEOUT)
+            .doOnError(e -> log.warn("[Bangumi] 查询失败 op=legacyGetBiliData typeNum={} status={} ps={} pn={} err={}",
+                typeNum, status, ps, pn, safeErr(e)))
+            .onErrorReturn(List.of());
     }
 
     public Mono<List<Bangumi>> legacyGetBiliDataAll(int typeNum, int status) {
         return Mono.fromCallable(() -> store.listAll(typeNum, status))
-            .subscribeOn(Schedulers.boundedElastic()).timeout(READ_TIMEOUT).onErrorReturn(List.of());
+            .subscribeOn(Schedulers.boundedElastic())
+            .timeout(READ_TIMEOUT)
+            .doOnError(e -> log.warn("[Bangumi] 查询失败 op=legacyGetBiliDataAll typeNum={} status={} err={}",
+                typeNum, status, safeErr(e)))
+            .onErrorReturn(List.of());
     }
 
     public Mono<Integer> legacyGetDataTotal(int typeNum, int status) {
         return Mono.fromCallable(() -> (int) Math.min(Integer.MAX_VALUE, store.count(typeNum, status)))
-            .subscribeOn(Schedulers.boundedElastic()).timeout(READ_TIMEOUT).onErrorReturn(0);
+            .subscribeOn(Schedulers.boundedElastic())
+            .timeout(READ_TIMEOUT)
+            .doOnError(e -> log.warn("[Bangumi] 查询失败 op=legacyGetDataTotal typeNum={} status={} err={}",
+                typeNum, status, safeErr(e)))
+            .onErrorReturn(0);
     }
 
     public Mono<BangumiListResult> legacyList(int typeNum, int status, int page, int size, boolean sizeFromConfig) {
@@ -125,8 +182,17 @@ public class BangumiQueryService {
             BangumiStore.PageSlice slice = store.pageSlice(typeNum, status, offset, size);
             return new BangumiListResult(slice.items(), page, size, slice.total(), typeNum, status, sizeFromConfig);
         })
-        .subscribeOn(Schedulers.boundedElastic()).timeout(READ_TIMEOUT)
+        .subscribeOn(Schedulers.boundedElastic())
+        .timeout(READ_TIMEOUT)
+        .doOnError(e -> log.warn("[Bangumi] 查询失败 op=legacyList typeNum={} status={} page={} size={} err={}",
+            typeNum, status, page, size, safeErr(e)))
         .onErrorResume(e -> Mono.just(new BangumiListResult(List.of(), page, size, 0L, typeNum, status, sizeFromConfig)));
+    }
+
+    private static String safeErr(Throwable e) {
+        if (e == null) return "unknown";
+        String msg = e.getMessage();
+        return msg == null || msg.isBlank() ? e.getClass().getSimpleName() : e.getClass().getSimpleName() + ": " + msg;
     }
 
     private BangumiStatsVo buildStats() {

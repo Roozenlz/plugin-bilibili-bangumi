@@ -21,6 +21,7 @@ import org.springframework.web.reactive.function.server.ServerRequest;
 import org.springframework.web.reactive.function.server.ServerResponse;
 import reactor.core.publisher.Mono;
 import run.halo.app.plugin.ReactiveSettingFetcher;
+import run.halo.app.theme.TemplateNameResolver;
 import top.roozen.bangumi.config.BangumiPluginConfig;
 import top.roozen.bangumi.model.Bangumi;
 import top.roozen.bangumi.model.BangumiListResult;
@@ -149,7 +150,10 @@ class BangumiFinderTest {
         when(settingFetcher.fetch("base", Map.class)).thenReturn(Mono.just(Map.of("pageSize", 20)));
         BangumiFinder configuredFinder = new BangumiFinder(new BangumiQueryService(store), settingFetcher);
 
-        BangumiPluginConfig config = new BangumiPluginConfig(configuredFinder, settingFetcher);
+        TemplateNameResolver templateNameResolver = mock(TemplateNameResolver.class);
+        when(templateNameResolver.resolveTemplateNameOrDefault(any(), eq("bangumis")))
+            .thenReturn(Mono.just("bangumis"));
+        BangumiPluginConfig config = new BangumiPluginConfig(configuredFinder, settingFetcher, templateNameResolver);
         var routerMethod = BangumiPluginConfig.class.getDeclaredMethod("repoTemplateRouter");
         routerMethod.setAccessible(true);
         @SuppressWarnings("unchecked")
@@ -182,5 +186,45 @@ class BangumiFinderTest {
         assertFalse(sizedModel.isSizeFromConfig());
         assertEquals("/bangumis/page/1?typeNum=1&status=0&size=7", sizedModel.getPrevUrl());
         assertEquals("/bangumis/page/3?typeNum=1&status=0&size=7", sizedModel.getNextUrl());
+    }
+
+    @Test
+    void legacySyncMethodsValidateBoundsClampPageSizeAndPreventOffsetOverflow() {
+        BangumiQueryService qs = mock(BangumiQueryService.class);
+        when(qs.legacyGetBiliDataSync(anyInt(), anyInt(), anyInt(), anyInt())).thenReturn(List.of());
+        BangumiFinder boundedFinder = new BangumiFinder(qs);
+
+        // 非法 typeNum / status / ps / pn 返回空或 0 且不调用仓储
+        assertTrue(boundedFinder.getBiliData(99, 0, 10, 1).isEmpty());
+        assertTrue(boundedFinder.getBiliData(1, -1, 10, 1).isEmpty());
+        assertTrue(boundedFinder.getBiliData(1, 99, 10, 1).isEmpty());
+        assertTrue(boundedFinder.getBiliData(1, 0, 0, 1).isEmpty());
+        assertTrue(boundedFinder.getBiliData(1, 0, -5, 1).isEmpty());
+        assertTrue(boundedFinder.getBiliData(1, 0, 10, 0).isEmpty());
+        assertTrue(boundedFinder.getBiliData(1, 0, 10, Integer.MAX_VALUE).isEmpty(), "offset 溢出不得传入 SQLite");
+        assertTrue(boundedFinder.getBiliDataAll(99, 0).isEmpty());
+        assertTrue(boundedFinder.getBiliDataAll(1, -1).isEmpty());
+        assertTrue(boundedFinder.getBiliDataAll(1, 99).isEmpty());
+        assertEquals(0, boundedFinder.getDataTotal(99, 0));
+        assertEquals(0, boundedFinder.getDataTotal(1, -1));
+        assertEquals(0, boundedFinder.getDataTotal(1, 99));
+        verifyNoInteractions(qs);
+
+        // 超大 ps 收敛为 200
+        boundedFinder.getBiliData(1, 0, 99999, 1);
+        verify(qs).legacyGetBiliDataSync(1, 0, 0, 200);
+
+        // 存储异常安全降级为 [] / 0
+        BangumiStore brokenStore = mock(BangumiStore.class);
+        when(brokenStore.list(anyInt(), anyInt(), anyInt(), anyInt()))
+            .thenThrow(new top.roozen.bangumi.sqlite.StorageUnavailableException("down"));
+        when(brokenStore.listAll(anyInt(), anyInt()))
+            .thenThrow(new IllegalStateException("sql error"));
+        when(brokenStore.count(anyInt(), anyInt()))
+            .thenThrow(new IllegalStateException("sql error"));
+        BangumiFinder degraded = new BangumiFinder(new BangumiQueryService(brokenStore));
+        assertTrue(degraded.getBiliData(1, 0, 10, 1).isEmpty());
+        assertTrue(degraded.getBiliDataAll(1, 0).isEmpty());
+        assertEquals(0, degraded.getDataTotal(1, 0));
     }
 }

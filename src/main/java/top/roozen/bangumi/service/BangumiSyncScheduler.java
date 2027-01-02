@@ -1,6 +1,7 @@
 package top.roozen.bangumi.service;
 
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
 import lombok.extern.slf4j.Slf4j;
@@ -39,6 +40,7 @@ public class BangumiSyncScheduler implements DisposableBean {
     private final Scheduler scheduler;
     private final Disposable subscription;
     private final AtomicReference<ScheduleState> stateRef = new AtomicReference<>(ScheduleState.INITIAL);
+    private final AtomicBoolean closed = new AtomicBoolean(false);
 
     public BangumiSyncScheduler(BangumiSyncService syncService, BangumiStore store) {
         this(syncService, store, System::currentTimeMillis, true);
@@ -76,7 +78,7 @@ public class BangumiSyncScheduler implements DisposableBean {
     }
 
     Mono<Void> runIfDue() {
-        if (syncService.isSyncing()) return Mono.empty();
+        if (closed.get() || syncService.isClosed() || syncService.isSyncing()) return Mono.empty();
         return syncService.loadSettings().flatMap(settings -> {
             int intervalMinutes = settings.syncIntervalMinutes();
             long intervalMs = intervalMinutes * 60_000L;
@@ -131,6 +133,9 @@ public class BangumiSyncScheduler implements DisposableBean {
                     long targetDue = Math.max(newest + intervalMs, evaluated.cooldownUntil());
                     stateRef.updateAndGet(s -> new ScheduleState(
                         s.lastKnownIntervalMinutes(), s.lastAttemptedVmid(), targetDue, s.cooldownUntil(), s.lastErrorKind()));
+                    return Mono.empty();
+                }
+                if (closed.get() || syncService.isClosed()) {
                     return Mono.empty();
                 }
                 log.info("[Bangumi] 开始后台同步追番/追剧本地缓存...");
@@ -195,6 +200,9 @@ public class BangumiSyncScheduler implements DisposableBean {
 
     @Override
     public void destroy() {
+        if (closed.compareAndSet(false, true)) {
+            log.info("[Bangumi] 定时同步调度器正在关闭，停止后续任务派发");
+        }
         if (subscription != null) {
             subscription.dispose();
         }

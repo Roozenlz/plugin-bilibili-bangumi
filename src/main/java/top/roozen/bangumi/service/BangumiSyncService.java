@@ -9,6 +9,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.math.NumberUtils;
+import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -25,7 +26,7 @@ import top.roozen.bangumi.sqlite.BangumiStore;
 
 @Slf4j
 @Service
-public class BangumiSyncService {
+public class BangumiSyncService implements DisposableBean {
 
     public static final int PAGE_SIZE = 30;
     public static final int MAX_PAGES = 200;
@@ -36,6 +37,7 @@ public class BangumiSyncService {
     private final ReactiveSettingFetcher settingFetcher;
     private final BangumiStore store;
     private final AtomicBoolean syncing = new AtomicBoolean(false);
+    private final AtomicBoolean closed = new AtomicBoolean(false);
 
     public BangumiSyncService(IBilibiliBangumiClient client, ReactiveSettingFetcher settingFetcher, BangumiStore store) {
         this.client = client;
@@ -45,6 +47,17 @@ public class BangumiSyncService {
 
     public boolean isSyncing() {
         return syncing.get();
+    }
+
+    boolean isClosed() {
+        return closed.get();
+    }
+
+    @Override
+    public void destroy() {
+        if (closed.compareAndSet(false, true)) {
+            log.info("[Bangumi] 同步服务正在关闭，已拒绝后续同步任务");
+        }
     }
 
     public record BaseSettings(String vmid, boolean useThumbnail, int pageSize, int syncIntervalMinutes) {
@@ -119,6 +132,9 @@ public class BangumiSyncService {
      * 非阻塞触发一次全量同步（追番 + 追剧）。任一类型任一分页失败时，该类型完全保留旧快照。
      */
     public Mono<SyncReport> syncAll() {
+        if (closed.get()) {
+            return Mono.just(new SyncReport(false, List.of(), 0L, "插件正在关闭，已拒绝新的同步任务"));
+        }
         if (!syncing.compareAndSet(false, true)) {
             return Mono.just(new SyncReport(false, List.of(), 0L, "同步正在进行中，本次触发已合并跳过"));
         }
@@ -285,6 +301,9 @@ public class BangumiSyncService {
 
     private Mono<Integer> persistSnapshot(int typeNum, String vmid, List<Bangumi> items) {
         return Mono.fromCallable(() -> {
+            if (closed.get()) {
+                throw new IllegalStateException("插件正在关闭，已取消写入本地快照");
+            }
             store.replaceSnapshot(typeNum, vmid, items);
             return items.size();
         }).subscribeOn(Schedulers.boundedElastic());

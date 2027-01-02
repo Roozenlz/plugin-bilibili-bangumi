@@ -103,20 +103,45 @@ public class BangumiStore {
     }
 
     public PageSlice pageSlice(int typeNum, int status, int offset, int limit) {
-        return database.execute(conn -> new PageSlice(
+        return database.execute(conn -> inReadSnapshot(conn, () -> new PageSlice(
             queryList(conn, typeNum, status, offset, limit, true, true),
             countQuery(conn, typeNum, status, true)
-        ));
+        )));
     }
 
     public OverviewSlice overview(int limit) {
-        return database.execute(conn -> new OverviewSlice(
+        return database.execute(conn -> inReadSnapshot(conn, () -> new OverviewSlice(
             queryList(conn, 1, 0, 0, limit, true, true),
             queryList(conn, 2, 0, 0, limit, true, true),
             countQuery(conn, 1, 0, true),
             countQuery(conn, 2, 0, true),
             maxLastSyncAt(conn)
-        ));
+        )));
+    }
+
+    @FunctionalInterface
+    private interface ReadAction<T> {
+        T run() throws SQLException;
+    }
+
+    private static <T> T inReadSnapshot(Connection conn, ReadAction<T> action) throws SQLException {
+        boolean autoCommit = conn.getAutoCommit();
+        if (!autoCommit) {
+            return action.run();
+        }
+        conn.setAutoCommit(false);
+        try {
+            return action.run();
+        } finally {
+            try {
+                conn.rollback();
+            } catch (SQLException ignored) {
+            }
+            try {
+                conn.setAutoCommit(true);
+            } catch (SQLException ignored) {
+            }
+        }
     }
 
     public StatusCounts statusCounts() {

@@ -12,13 +12,18 @@ import org.springframework.web.reactive.function.server.ServerResponse;
 import org.springframework.web.reactive.function.server.ServerRequest;
 import reactor.core.publisher.Mono;
 import run.halo.app.plugin.ReactiveSettingFetcher;
+import run.halo.app.theme.TemplateNameResolver;
+import run.halo.app.theme.router.ModelConst;
 import top.roozen.bangumi.finder.BangumiFinder;
 
 @Configuration
 @RequiredArgsConstructor
 public class BangumiPluginConfig {
+    private static final String TEMPLATE_NAME = "bangumis";
+
     private final BangumiFinder bangumiFinder;
     private final ReactiveSettingFetcher settingFetcher;
+    private final TemplateNameResolver templateNameResolver;
 
     @Bean
     RouterFunction<ServerResponse> repoTemplateRouter() {
@@ -44,10 +49,12 @@ public class BangumiPluginConfig {
                 int size = sizeParam.map(s -> NumberUtils.toInt(s, defaultSize)).orElse(defaultSize);
                 return bangumiFinder.list(typeNum, status, page, size, sizeFromConfig);
             })
-            .flatMap(bangumiList -> {
-                Map<String, Object> model = new HashMap<>();
-                model.put("bangumis", bangumiList);
-                return ServerResponse.ok().render("bangumis", model);
-            });
+            .flatMap(bangumiList -> templateNameResolver.resolveTemplateNameOrDefault(request.exchange(), TEMPLATE_NAME)
+                .flatMap(templateName -> {
+                    Map<String, Object> model = new HashMap<>();
+                    model.put("bangumis", bangumiList);
+                    model.put(ModelConst.TEMPLATE_ID, TEMPLATE_NAME);
+                    return ServerResponse.ok().render(templateName, model);
+                }));
     }
 }

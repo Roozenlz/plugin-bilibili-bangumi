@@ -18,7 +18,7 @@ Halo 2.0 的追番插件，支持在 Console 进行管理以及为主题端提�
 2. 安装，插件安装和更新方式可参考：<https://docs.halo.run/user-guide/plugins>
 3. 安装完成之后，访问 Console 左侧的**插件**菜单项打开**追番插件基本设置界面**，填写你的**bilibiliID**。
 ![](assets/biliID.png)
-4. 前台访问地址为 `/bangumis`，需要注意的是，此插件需要**主题提供模板**（**bangumis.html**）才能访问 `/bangumis`。
+4. 前台访问地址为 `/bangumis`。若主题自带 `templates/bangumis.html` 则优先使用主题模板；若主题未提供，则自动回退到插件自带的默认兜底模板。
 
 > 注意，请打开以下开关！！！
 ![](assets/public.png)
@@ -47,6 +47,12 @@ cd path/to/plugin-bilibili-bangumi
 ./gradlew.bat watch
 ```
 
+
+## 数据目录与卸载策略
+
+- **本地数据路径**：`<halo-plugins-root>/plugin-bilibili-bangumi/plugin-bilibili-bangumi.sqlite`（及其伴随文件 `-wal`、`-shm`）。
+- **停用与卸载策略**：停用或卸载插件时，**默认保留**上述 SQLite 文件（含个人评分、短评与前台隐藏设置），避免误删不可恢复的个人数据。
+- **手动清理方法**：如需彻底清除本地缓存与个人标记，请先停用并卸载插件，再手动删除 `<halo-plugins-root>/plugin-bilibili-bangumi/` 目录。
 
 ## 主题适配
 
