@@ -148,21 +148,23 @@ public class BangumiStore {
         String sql = "SELECT b.type_num, b.follow_status, COUNT(*)" + JOIN_CLAUSE
             + " WHERE COALESCE(um.hidden, 0) = 0 GROUP BY b.type_num, b.follow_status";
         return database.execute(conn -> {
-            long[] anime = new long[4];
-            long[] tv = new long[4];
-            try (var st = conn.createStatement(); ResultSet rs = st.executeQuery(sql)) {
-                while (rs.next()) {
-                    int typeNum = rs.getInt(1);
-                    int status = rs.getInt(2);
-                    long c = rs.getLong(3);
-                    long[] bucket = typeNum == 2 ? tv : anime;
-                    int normalized = BangumiConverter.normalizeFollowStatus(status);
-                    bucket[normalized] += c;
+            return inReadSnapshot(conn, () -> {
+                long[] anime = new long[4];
+                long[] tv = new long[4];
+                try (var st = conn.createStatement(); ResultSet rs = st.executeQuery(sql)) {
+                    while (rs.next()) {
+                        int typeNum = rs.getInt(1);
+                        int status = rs.getInt(2);
+                        long c = rs.getLong(3);
+                        long[] bucket = typeNum == 2 ? tv : anime;
+                        int normalized = BangumiConverter.normalizeFollowStatus(status);
+                        bucket[normalized] += c;
+                    }
                 }
-            }
-            long animeTotal = anime[1] + anime[2] + anime[3];
-            long tvTotal = tv[1] + tv[2] + tv[3];
-            return new StatusCounts(animeTotal, tvTotal, anime, tv, maxLastSyncAt(conn));
+                long animeTotal = anime[1] + anime[2] + anime[3];
+                long tvTotal = tv[1] + tv[2] + tv[3];
+                return new StatusCounts(animeTotal, tvTotal, anime, tv, maxLastSyncAt(conn));
+            });
         });
     }
 
@@ -212,21 +214,27 @@ public class BangumiStore {
             default -> " ORDER BY b.type_num ASC, b.sort_order ASC, b.media_id ASC ";
         };
 
-        return database.execute(conn -> {
-            long total = countAdmin(conn, where.toString(), params);
+        final int safeOffset = Math.max(0, offset);
+        final int safeLimit = Math.max(0, limit);
+        final String whereSql = where.toString();
+        return database.execute(conn -> inReadSnapshot(conn, () -> {
+            long total = countAdmin(conn, whereSql, params);
             List<BangumiAdminItemVo> items = new ArrayList<>();
-            String sql = SELECT_COLS + where + orderBy + " LIMIT ? OFFSET ?";
+            if (safeLimit == 0) {
+                return new AdminPage(items, total);
+            }
+            String sql = SELECT_COLS + whereSql + orderBy + " LIMIT ? OFFSET ?";
             try (PreparedStatement ps = conn.prepareStatement(sql)) {
                 int i = 1;
                 for (Object p : params) ps.setObject(i++, p);
-                ps.setInt(i++, limit);
-                ps.setInt(i, Math.max(0, offset));
+                ps.setInt(i++, safeLimit);
+                ps.setInt(i, safeOffset);
                 try (ResultSet rs = ps.executeQuery()) {
                     while (rs.next()) items.add(mapAdminRow(rs));
                 }
             }
             return new AdminPage(items, total);
-        });
+        }));
     }
 
     public BangumiAdminItemVo saveMark(int typeNum, String mediaId, String myScore, String myRemark, boolean hidden) {
@@ -274,12 +282,14 @@ public class BangumiStore {
             + "COALESCE(SUM(CASE WHEN (" + NORMALIZED_STATUS_EXPR + ") = 2 AND COALESCE(um.hidden, 0) = 0 THEN 1 ELSE 0 END), 0), "
             + "COALESCE(SUM(CASE WHEN b.type_num = 1 AND COALESCE(um.hidden, 0) = 0 THEN 1 ELSE 0 END), 0), "
             + "COALESCE(SUM(CASE WHEN b.type_num = 2 AND COALESCE(um.hidden, 0) = 0 THEN 1 ELSE 0 END), 0)"
-            + JOIN_CLAUSE;
+        + JOIN_CLAUSE;
         return database.execute(conn -> {
-            try (var st = conn.createStatement(); ResultSet rs = st.executeQuery(sql)) {
-                if (!rs.next()) return new AdminStats(0, 0, 0, 0, 0, 0, maxLastSyncAt(conn));
-                return new AdminStats(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getLong(6), maxLastSyncAt(conn));
-            }
+            return inReadSnapshot(conn, () -> {
+                try (var st = conn.createStatement(); ResultSet rs = st.executeQuery(sql)) {
+                    if (!rs.next()) return new AdminStats(0, 0, 0, 0, 0, 0, maxLastSyncAt(conn));
+                    return new AdminStats(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getLong(6), maxLastSyncAt(conn));
+                }
+            });
         });
     }
 

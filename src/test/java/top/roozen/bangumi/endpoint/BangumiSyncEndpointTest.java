@@ -109,4 +109,31 @@ class BangumiSyncEndpointTest {
             .getResponseBody();
         assertTrue(body == null || !body.contains("internal sql detail"));
     }
+
+    @Test
+    void mapsStorageUnavailableTo503AndUpstreamOrUnexpectedErrorsTo502() {
+        when(syncService.syncAll()).thenReturn(Mono.error(new StorageUnavailableException("sqlite disk secret path=C:/secret/db")));
+
+        for (String path : List.of("/bangumis/-/sync", "/bangumis/sync")) {
+            String body = client.post().uri(path)
+                .exchange()
+                .expectStatus().isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody();
+            assertTrue(body == null || !body.contains("sqlite disk secret"), "503 响应不应透传底层存储细节");
+        }
+
+        // BilibiliApiException 等上游异常未被 syncAll 内部包装时，仍走原有兜底 502 语义
+        when(syncService.syncAll()).thenReturn(Mono.error(new top.roozen.bangumi.client.BilibiliApiException(
+            top.roozen.bangumi.client.BilibiliApiException.ErrorKind.TRANSIENT, null, 503, "bili upstream raw")));
+        client.post().uri("/bangumis/-/sync")
+            .exchange()
+            .expectStatus().isEqualTo(HttpStatus.BAD_GATEWAY);
+
+        when(syncService.syncAll()).thenReturn(Mono.error(new RuntimeException("unexpected")));
+        client.post().uri("/bangumis/-/sync")
+            .exchange()
+            .expectStatus().isEqualTo(HttpStatus.BAD_GATEWAY);
+    }
 }

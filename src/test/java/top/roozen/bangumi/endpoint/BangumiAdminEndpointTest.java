@@ -130,4 +130,57 @@ class BangumiAdminEndpointTest {
             .expectBody()
             .jsonPath("$.total").isEqualTo(0);
     }
+
+    @Test
+    void hugePageNumbersReturnEmptyItemsWithAccurateTotalAndTotalPages() {
+        List<BangumiAdminItemVo> firstPage = List.of(
+            BangumiAdminItemVo.builder().id("m0").typeNum(1).build(),
+            BangumiAdminItemVo.builder().id("m1").typeNum(1).build());
+        // offset=0, limit=24 -> 第 1 页；offset=96, limit=96 -> 末页；limit=0 -> 仅取 total
+        when(store.listAdmin(eq(0), eq(0), anyString(), anyString(), anyString(), eq(0), eq(24)))
+            .thenReturn(new BangumiStore.AdminPage(firstPage, 130L));
+        when(store.listAdmin(eq(0), eq(0), anyString(), anyString(), anyString(), eq(96), eq(96)))
+            .thenReturn(new BangumiStore.AdminPage(firstPage, 130L));
+        when(store.listAdmin(eq(0), eq(0), anyString(), anyString(), anyString(), eq(0), eq(0)))
+            .thenReturn(new BangumiStore.AdminPage(List.of(), 130L));
+
+        // 普通第 1 页与末页行为不变
+        client.get().uri("/bangumis?page=1&size=24")
+            .exchange()
+            .expectStatus().isOk()
+            .expectBody()
+            .jsonPath("$.page").isEqualTo(1)
+            .jsonPath("$.total").isEqualTo(130)
+            .jsonPath("$.totalPages").isEqualTo(6)
+            .jsonPath("$.items.length()").isEqualTo(2);
+
+        client.get().uri("/bangumis?page=2&size=96")
+            .exchange()
+            .expectStatus().isOk()
+            .expectBody()
+            .jsonPath("$.page").isEqualTo(2)
+            .jsonPath("$.totalPages").isEqualTo(2)
+            .jsonPath("$.items.length()").isEqualTo(2);
+
+        // 超大页码：offset 超过 int 范围，不得溢出为负数或返回第 1 页
+        client.get().uri("/bangumis?page=999999999&size=96")
+            .exchange()
+            .expectStatus().isOk()
+            .expectBody()
+            .jsonPath("$.page").isEqualTo(999999999)
+            .jsonPath("$.total").isEqualTo(130)
+            .jsonPath("$.totalPages").isEqualTo(2)
+            .jsonPath("$.items.length()").isEqualTo(0);
+
+        client.get().uri("/bangumis?page=" + Integer.MAX_VALUE + "&size=96")
+            .exchange()
+            .expectStatus().isOk()
+            .expectBody()
+            .jsonPath("$.page").isEqualTo(Integer.MAX_VALUE)
+            .jsonPath("$.total").isEqualTo(130)
+            .jsonPath("$.totalPages").isEqualTo(2)
+            .jsonPath("$.items.length()").isEqualTo(0);
+
+        verify(store, never()).listAdmin(anyInt(), anyInt(), anyString(), anyString(), anyString(), intThat(x -> x < 0), anyInt());
+    }
 }

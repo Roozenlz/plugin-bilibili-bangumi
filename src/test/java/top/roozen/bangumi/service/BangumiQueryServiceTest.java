@@ -81,6 +81,13 @@ class BangumiQueryServiceTest {
         assertTrue(warns.stream().anyMatch(e -> e.getFormattedMessage().contains("op=page")));
         assertTrue(warns.stream().anyMatch(e -> e.getFormattedMessage().contains("op=overview")));
         assertTrue(warns.stream().anyMatch(e -> e.getFormattedMessage().contains("op=legacyGetDataTotal")));
+        assertTrue(warns.stream().anyMatch(e -> e.getFormattedMessage().contains("op=legacyList")
+            && e.getFormattedMessage().contains("StorageUnavailableException")),
+            "legacyList 遇到 StorageUnavailableException 必须记录 WARN 并降级为空结果而非抛 503");
+        var legacyRes = queryService.legacyList(1, 0, 1, 10, true).block();
+        assertNotNull(legacyRes);
+        assertEquals(0L, legacyRes.getTotal());
+        assertTrue(legacyRes.getItems().isEmpty());
     }
 
     @Test

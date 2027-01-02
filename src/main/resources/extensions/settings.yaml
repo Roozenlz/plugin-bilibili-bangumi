@@ -10,9 +10,12 @@ spec:
         - $formkit: text
           label: Bilibili的ID
           name: vmid
-          validation: required|matches:/^[1-9]\d{0,15}$/
+          validation: 'required|matches:/^[1-9]\d{0,19}$/'
+          validation-messages:
+            required: '请填写 B站 UID（纯数字）'
+            matches: 'B站 UID 须为 1-20 位纯数字，且不以 0 开头'
           value: ''
-          help: 请填写纯数字的 B站 UID（1-16 位正整数，打开 https://space.bilibili.com/ 后个人主页链接末尾的数字）。注意：需在 B站「设置 -> 隐私设置」中公开「我的追番追剧」。
+          help: 请填写纯数字的 B站 UID（1-20 位，不以 0 开头，打开 https://space.bilibili.com/ 后个人主页链接末尾的数字）。注意：需在 B站「设置 -> 隐私设置」中公开「我的追番追剧」。
         - $formkit: number
           label: 每页显示数量
           name: pageSize

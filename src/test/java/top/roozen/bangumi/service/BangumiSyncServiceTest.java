@@ -151,6 +151,30 @@ class BangumiSyncServiceTest {
     }
 
     @Test
+    void rejectsSeverelyIncompletePagesAndPreservesExistingSnapshot() {
+        List<Bangumi> oldItems = new ArrayList<>();
+        for (int i = 0; i < 50; i++) {
+            oldItems.add(top.roozen.bangumi.sqlite.BangumiStoreTestFixtures.oldItem("keep-" + i));
+        }
+        store.replaceSnapshot(1, "old-vmid", oldItems);
+
+        Mockito.when(client.listBiliBangumiByPage(any())).thenAnswer(inv -> {
+            BilibiliBangumiRequest r = inv.getArgument(0);
+            if (r.getTypeNum() == 2) return reactor.core.publisher.Mono.just(node(0, 0, 0, "tv"));
+            if (r.getPn() == 1) return reactor.core.publisher.Mono.just(node(100, 0, 30, "new"));
+            return reactor.core.publisher.Mono.just(node(100, 0, 0, "new"));
+        });
+
+        BangumiSyncService.SyncReport report = service.syncAll().block(Duration.ofSeconds(10));
+        assertNotNull(report);
+        assertFalse(report.allSuccess(), "total=100 但后续页为空只抓到 30 条时必须中止替换");
+        assertEquals(BilibiliApiException.ErrorKind.TRANSIENT.name(), report.outcomes().get(0).errorKind());
+        assertTrue(report.message().contains("保留原有本地缓存"), report.message());
+        assertEquals(50, store.count(1, 0), "明显缺页时旧快照不得被部分结果覆盖");
+        assertEquals("keep-0", store.list(1, 0, 0, 10).get(0).getSpec().getId());
+    }
+
+    @Test
     void rejectsTruncatedSnapshotWhenExceedingMaxPages() {
         store.replaceSnapshot(1, "old-vmid", List.of(
             top.roozen.bangumi.sqlite.BangumiStoreTestFixtures.oldItem("keep-1")

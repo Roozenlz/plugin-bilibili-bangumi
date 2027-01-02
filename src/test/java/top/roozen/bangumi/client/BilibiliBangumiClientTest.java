@@ -79,6 +79,8 @@ class BilibiliBangumiClientTest {
             } else if (q != null && q.contains("pn=11")) {
                 status = 429;
                 body = "too many requests";
+            } else if (q != null && q.contains("pn=12")) {
+                body = "{\"code\":-509,\"message\":\"too frequent\",\"data\":null}";
             } else {
                 body = "{\"code\":0,\"message\":\"OK\",\"data\":{\"total\":1,\"list\":[{\"media_id\":4313822,\"title\":\"测试\",\"follow_status\":2}]}}";
             }
@@ -146,13 +148,17 @@ class BilibiliBangumiClientTest {
         assertTrue(missingCode.getMessage().contains("missing code"));
 
         // HTTP 412 / 429 / -352: RATE_LIMITED, 0 retries
-        for (int pn : new int[] {2, 5, 11}) {
+        for (int pn : new int[] {2, 5, 11, 12}) {
             requestCount.set(0);
             BilibiliApiException err = assertThrows(BilibiliApiException.class, () ->
                 client.listBiliBangumiByPage(BilibiliBangumiRequest.builder().typeNum(1).status(0).vmid("1").ps(30).pn(pn).build())
                     .block(Duration.ofSeconds(3)));
             assertEquals(BilibiliApiException.ErrorKind.RATE_LIMITED, err.getKind());
+            assertFalse(err.isRetryable(), "RATE_LIMITED 不可即时重试, pn=" + pn);
             assertEquals(1, requestCount.get(), "RATE_LIMITED 不得重试, pn=" + pn);
+            if (pn == 12) {
+                assertEquals(-509, err.getApiCode(), "-509 请求过于频繁应归入 RATE_LIMITED");
+            }
         }
 
         // 53013 / -400: PERMANENT_CONFIG_ERROR, 0 retries

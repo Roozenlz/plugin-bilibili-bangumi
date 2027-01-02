@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.LongSupplier;
 import lombok.extern.slf4j.Slf4j;
@@ -86,7 +87,6 @@ public class BangumiDatabase implements DisposableBean {
         } catch (SQLException e) {
             if (isConnectionBroken(e)) {
                 discard = true;
-                markUnavailable();
             }
             throw new IllegalStateException("Bangumi database operation failed", e);
         } finally {
@@ -119,13 +119,19 @@ public class BangumiDatabase implements DisposableBean {
                 conn.setAutoCommit(autoCommit);
                 return result;
             } catch (SQLException e) {
-                rollbackQuietly(conn, e);
-                if (isConnectionBroken(e)) {
+                if (!rollbackAndRestoreAutoCommit(conn, autoCommit, e) || isConnectionBroken(e)) {
                     resetWriteConnectionLocked();
                 }
                 throw new IllegalStateException("Bangumi transaction rolled back", e);
             } catch (RuntimeException e) {
-                rollbackQuietly(conn, e);
+                if (!rollbackAndRestoreAutoCommit(conn, autoCommit, e)) {
+                    resetWriteConnectionLocked();
+                }
+                throw e;
+            } catch (Error e) {
+                if (!rollbackAndRestoreAutoCommit(conn, autoCommit, e)) {
+                    resetWriteConnectionLocked();
+                }
                 throw e;
             }
         } finally {
@@ -311,9 +317,6 @@ public class BangumiDatabase implements DisposableBean {
                 } catch (SQLException e) {
                     synchronized (stateLock) {
                         openReadConnections = Math.max(0, openReadConnections - 1);
-                        if (isConnectionBroken(e)) {
-                            available = false;
-                        }
                         stateLock.notifyAll();
                     }
                     throw e;
@@ -344,16 +347,29 @@ public class BangumiDatabase implements DisposableBean {
         return drained;
     }
 
-    private static void rollbackQuietly(Connection conn, Exception cause) {
+    private static boolean rollbackAndRestoreAutoCommit(Connection conn, boolean autoCommit, Throwable cause) {
+        boolean ok = true;
         try {
             conn.rollback();
         } catch (SQLException rollbackError) {
             cause.addSuppressed(rollbackError);
+            ok = false;
         }
         try {
-            conn.setAutoCommit(true);
-        } catch (SQLException ignored) {
+            conn.setAutoCommit(autoCommit);
+        } catch (SQLException autoCommitError) {
+            cause.addSuppressed(autoCommitError);
+            ok = false;
         }
+        try {
+            if (isClosedQuietly(conn) || conn.getAutoCommit() != autoCommit) {
+                ok = false;
+            }
+        } catch (SQLException checkError) {
+            cause.addSuppressed(checkError);
+            ok = false;
+        }
+        return ok;
     }
 
     @Override
@@ -381,9 +397,18 @@ public class BangumiDatabase implements DisposableBean {
             }
         }
 
+        boolean writeLockAcquired = false;
+        try {
+            writeLockAcquired = writeLock.tryLock(2, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        if (!writeLockAcquired) {
+            log.warn("[Bangumi] SQLite 关闭获取写锁超时（2s），继续执行安全的连接关闭流程");
+        }
+
         Connection w;
         List<Connection> toClose;
-        writeLock.lock();
         try {
             synchronized (stateLock) {
                 w = writeConnection;
@@ -392,7 +417,9 @@ public class BangumiDatabase implements DisposableBean {
             }
             closeQuietly(w);
         } finally {
-            writeLock.unlock();
+            if (writeLockAcquired) {
+                writeLock.unlock();
+            }
         }
         for (Connection c : toClose) {
             closeQuietly(c);

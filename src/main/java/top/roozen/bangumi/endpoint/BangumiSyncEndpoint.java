@@ -61,7 +61,14 @@ public class BangumiSyncEndpoint implements CustomEndpoint {
     private Mono<ServerResponse> triggerSync(ServerRequest req) {
         return syncService.syncAll()
             .flatMap(report -> ServerResponse.ok().bodyValue(report))
+            .onErrorResume(StorageUnavailableException.class, e -> {
+                log.warn("[Bangumi] 手动同步失败：本地存储不可用 ({})", e.toString());
+                return Mono.error(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "本地缓存存储暂不可用，请稍后重试"));
+            })
             .onErrorResume(e -> {
+                if (e instanceof ResponseStatusException) {
+                    return Mono.error(e);
+                }
                 log.error("[Bangumi] 手动同步执行失败", e);
                 return Mono.error(new ResponseStatusException(HttpStatus.BAD_GATEWAY, "同步失败，请稍后重试或查看服务端日志"));
             });

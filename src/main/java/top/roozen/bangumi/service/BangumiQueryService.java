@@ -21,7 +21,7 @@ import top.roozen.bangumi.vo.BangumiStatsVo;
 @Service
 public class BangumiQueryService {
 
-    private static final Duration READ_TIMEOUT = Duration.ofSeconds(3);
+    private static final Duration READ_TIMEOUT = Duration.ofSeconds(8);
     private final BangumiStore store;
 
     public BangumiQueryService(BangumiStore store) {
@@ -113,6 +113,7 @@ public class BangumiQueryService {
 
     // ---- 旧版同步签名直读（避免嵌套 block + boundedElastic 超时竞争） ----
 
+    /** 旧版 getBiliData 直读入口：offset/limit 由 BangumiFinder 保证非负且未溢出，不做额外 type/status 过滤。 */
     public List<Bangumi> legacyGetBiliDataSync(int typeNum, int status, int offset, int limit) {
         try {
             return store.list(typeNum, status, offset, limit);

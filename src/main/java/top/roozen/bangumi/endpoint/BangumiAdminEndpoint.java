@@ -74,7 +74,16 @@ public class BangumiAdminEndpoint implements CustomEndpoint {
         final String safeVisibility = switch (visibility) { case "visible", "hidden" -> visibility; default -> "all"; };
         final String safeSort = switch (sort) { case "score", "title", "updated" -> sort; default -> "default"; };
         return Mono.fromCallable(() -> {
-            BangumiStore.AdminPage p = store.listAdmin(safeTypeNum, safeStatus, safeVisibility, safeSort, keyword, (page - 1) * size, size);
+            long offset = (long) (page - 1) * size;
+            BangumiStore.AdminPage p;
+            if (offset > Integer.MAX_VALUE) {
+                // 超出 int OFFSET 可表达范围时仅查询真实 total（limit=0 不返回首页数据）
+                BangumiStore.AdminPage meta = store.listAdmin(
+                    safeTypeNum, safeStatus, safeVisibility, safeSort, keyword, 0, 0);
+                p = new BangumiStore.AdminPage(List.of(), meta.total());
+            } else {
+                p = store.listAdmin(safeTypeNum, safeStatus, safeVisibility, safeSort, keyword, (int) offset, size);
+            }
             int totalPages = size > 0 ? (int) Math.ceil((double) p.total() / size) : 0;
             return new AdminListResponse(p.items(), page, size, p.total(), totalPages);
         }).subscribeOn(Schedulers.boundedElastic())

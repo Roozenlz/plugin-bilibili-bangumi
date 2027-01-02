@@ -189,30 +189,51 @@ class BangumiFinderTest {
     }
 
     @Test
-    void legacySyncMethodsValidateBoundsClampPageSizeAndPreventOffsetOverflow() {
+    void legacySyncMethodsValidateBoundsAndPreventOffsetOverflowWithoutPsCap() {
         BangumiQueryService qs = mock(BangumiQueryService.class);
         when(qs.legacyGetBiliDataSync(anyInt(), anyInt(), anyInt(), anyInt())).thenReturn(List.of());
         BangumiFinder boundedFinder = new BangumiFinder(qs);
 
-        // 非法 typeNum / status / ps / pn 返回空或 0 且不调用仓储
-        assertTrue(boundedFinder.getBiliData(99, 0, 10, 1).isEmpty());
-        assertTrue(boundedFinder.getBiliData(1, -1, 10, 1).isEmpty());
-        assertTrue(boundedFinder.getBiliData(1, 99, 10, 1).isEmpty());
+        // ps / pn < 1 返回空且不调用仓储
         assertTrue(boundedFinder.getBiliData(1, 0, 0, 1).isEmpty());
         assertTrue(boundedFinder.getBiliData(1, 0, -5, 1).isEmpty());
         assertTrue(boundedFinder.getBiliData(1, 0, 10, 0).isEmpty());
+        assertTrue(boundedFinder.getBiliData(1, 0, 10, -2).isEmpty());
+        // 超大 pn 导致 offset 溢出风险时安全返回空，绝不传负数 offset
         assertTrue(boundedFinder.getBiliData(1, 0, 10, Integer.MAX_VALUE).isEmpty(), "offset 溢出不得传入 SQLite");
+        assertTrue(boundedFinder.getBiliData(1, 0, Integer.MAX_VALUE, 3).isEmpty(), "pn*ps 溢出不得传入 SQLite");
         assertTrue(boundedFinder.getBiliDataAll(99, 0).isEmpty());
         assertTrue(boundedFinder.getBiliDataAll(1, -1).isEmpty());
         assertTrue(boundedFinder.getBiliDataAll(1, 99).isEmpty());
         assertEquals(0, boundedFinder.getDataTotal(99, 0));
         assertEquals(0, boundedFinder.getDataTotal(1, -1));
         assertEquals(0, boundedFinder.getDataTotal(1, 99));
-        verifyNoInteractions(qs);
+        verify(qs, never()).legacyGetBiliDataSync(anyInt(), anyInt(), anyInt(), anyInt());
 
-        // 超大 ps 收敛为 200
+        // ps 不做 200 上限截断，原样透传
+        boundedFinder.getBiliData(1, 0, 500, 1);
+        verify(qs).legacyGetBiliDataSync(1, 0, 0, 500);
         boundedFinder.getBiliData(1, 0, 99999, 1);
-        verify(qs).legacyGetBiliDataSync(1, 0, 0, 200);
+        verify(qs).legacyGetBiliDataSync(1, 0, 0, 99999);
+        boundedFinder.getBiliData(1, 0, 500, 2);
+        verify(qs).legacyGetBiliDataSync(1, 0, 500, 500);
+
+        // 真实库验证 ps=500 能查到超过 200 条的记录
+        List<Bangumi> many = new ArrayList<>();
+        for (int i = 0; i < 520; i++) {
+            Bangumi b = new Bangumi();
+            Bangumi.BangumiSpec s = new Bangumi.BangumiSpec();
+            s.setId("big-" + i);
+            s.setTitle("大列表" + i);
+            s.setTypeNum(1);
+            s.setStatus(2);
+            b.setSpec(s);
+            many.add(b);
+        }
+        BangumiStore store = new BangumiStore(database);
+        store.replaceSnapshot(1, "u", many);
+        assertEquals(500, finder.getBiliData(1, 0, 500, 1).size(), "ps=500 不应被截断为 200");
+        assertEquals(20, finder.getBiliData(1, 0, 500, 2).size());
 
         // 存储异常安全降级为 [] / 0
         BangumiStore brokenStore = mock(BangumiStore.class);

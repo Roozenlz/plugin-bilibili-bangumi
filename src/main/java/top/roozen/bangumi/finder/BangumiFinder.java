@@ -13,14 +13,15 @@ import top.roozen.bangumi.model.BangumiListResult;
 import top.roozen.bangumi.service.BangumiQueryService;
 
 /**
- * 旧版兼容 Finder（bangumiFinder）：公开签名与参数校验行为与历史版本一致，
+ * 旧版兼容 Finder（bangumiFinder）：公开签名保持与历史版本一致，
  * 内部统一委托给本地查询服务，只读本地 SQLite，不访问外部网络。
+ * <p>{@link #list(Map)} 未显式传入 {@code size} 时读取设置中的 {@code pageSize}（默认 10）；
+ * {@link #getBiliData(int, int, int, int)} 的 {@code ps} 不做上限截断，按原值透传给本地查询。</p>
  */
 @Finder("bangumiFinder")
 public class BangumiFinder {
 
     private static final int DEFAULT_PAGE_SIZE = 10;
-    private static final int MAX_LEGACY_PAGE_SIZE = 200;
     private final BangumiQueryService queryService;
     private final ReactiveSettingFetcher settingFetcher;
 
@@ -34,16 +35,19 @@ public class BangumiFinder {
         this(queryService, null);
     }
 
+    /**
+     * 旧版分页查询：{@code ps < 1} 或 {@code pn < 1} 返回空列表；{@code ps} 原样作为分页大小传入查询（不截断为 200）。
+     * 偏移量用 long 计算，超出安全范围（{@code offset > Integer.MAX_VALUE - ps}）时返回空列表，避免 int 溢出为负数。
+     */
     public List<Bangumi> getBiliData(int typeNum, int status, int ps, int pn) {
-        if (!isValidTypeAndStatus(typeNum, status) || ps < 1 || pn < 1) {
+        if (ps < 1 || pn < 1) {
             return List.of();
         }
-        int safePs = Math.min(ps, MAX_LEGACY_PAGE_SIZE);
-        long offsetLong = (long) (pn - 1) * safePs;
-        if (offsetLong >= Integer.MAX_VALUE) {
+        long offsetLong = (long) (pn - 1) * ps;
+        if (offsetLong > Integer.MAX_VALUE - ps) {
             return List.of();
         }
-        return queryService.legacyGetBiliDataSync(typeNum, status, (int) offsetLong, safePs);
+        return queryService.legacyGetBiliDataSync(typeNum, status, (int) offsetLong, ps);
     }
 
     public List<Bangumi> getBiliDataAll(int typeNum, int status) {

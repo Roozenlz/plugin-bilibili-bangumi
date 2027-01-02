@@ -81,7 +81,7 @@ public class BilibiliBangumiClient implements IBilibiliBangumiClient {
                 ErrorKind.PERMANENT_CONFIG_ERROR,
                 null,
                 null,
-                "请先在插件基本设置中配置有效的纯数字 B站 UID"
+                "请先在插件基本设置中配置有效的纯数字 B站 UID（1-20 位，不以 0 开头）"
             ));
         }
 
@@ -151,7 +151,7 @@ public class BilibiliBangumiClient implements IBilibiliBangumiClient {
 
     private static BilibiliApiException classifyBusinessCode(int code, String message) {
         String safeMsg = message == null ? "" : message;
-        if (code == -352 || code == -412) {
+        if (code == -352 || code == -412 || code == -509) {
             return new BilibiliApiException(ErrorKind.RATE_LIMITED, code, null, "Bilibili API code=" + code + ", message=" + safeMsg);
         }
         if (code == -400 || code == 53013) {

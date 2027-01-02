@@ -142,7 +142,7 @@ public class BangumiSyncService implements DisposableBean {
         return loadSettings()
             .flatMap(s -> {
                 if (!BilibiliBangumiClient.isValidVmid(s.vmid())) {
-                    String msg = "请先在插件基本设置中配置有效的纯数字 B站 UID";
+                    String msg = "请先在插件基本设置中配置有效的纯数字 B站 UID（1-20 位，不以 0 开头）";
                     String kind = BilibiliApiException.ErrorKind.PERMANENT_CONFIG_ERROR.name();
                     List<SyncTypeOutcome> outcomes = List.of(
                         new SyncTypeOutcome(1, false, -1, msg, kind),
@@ -245,6 +245,13 @@ public class BangumiSyncService implements DisposableBean {
                             BilibiliApiException.ErrorKind.TRANSIENT, null, null,
                             "分页抓取解析结果为空，已保留原有本地缓存"));
                     }
+                    if (total >= PAGE_SIZE && deduped.size() < total * 0.8) {
+                        log.warn("[Bangumi] 上游声明总数 {} 但去重后仅抓取 {} 条，疑似缺页或字段异常 typeNum={}，已保留原有本地缓存",
+                            total, deduped.size(), typeNum);
+                        return Mono.error(new BilibiliApiException(
+                            BilibiliApiException.ErrorKind.TRANSIENT, null, null,
+                            "上游分页数据明显不完整（声明 " + total + " 条，实际抓取去重后 " + deduped.size() + " 条），已保留原有本地缓存"));
+                    }
                     return Mono.just(new BangumiListFetch(deduped));
                 });
         });
@@ -273,7 +280,7 @@ public class BangumiSyncService implements DisposableBean {
                         yield "B站请求参数或 UID 无效（错误码 -400），请检查插件设置中的 B站 UID";
                     }
                     if (be.getApiCode() == null && be.getHttpStatus() == null) {
-                        yield "请先在插件基本设置中配置有效的纯数字 B站 UID";
+                        yield "请先在插件基本设置中配置有效的纯数字 B站 UID（1-20 位，不以 0 开头）";
                     }
                     String codeInfo = be.getApiCode() != null ? "错误码 " + be.getApiCode() : "HTTP " + be.getHttpStatus();
                     yield "配置或上游权限异常（" + codeInfo + "），请检查插件设置后重试";
